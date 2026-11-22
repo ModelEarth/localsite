@@ -70,14 +70,16 @@ function impactSetIncludes(setId, code) {
 }
 
 // Fills a <select> with "All Impacts", "Adverse" and the six sets, starting from hash.set.
+// options.titles renames sets in this dropdown only: { prosperity: 'Positive Factors' }. options.allLabel replaces "All Impacts".
 // Changing it puts set=... in the hash quietly (no hashChangeEvent), removes any indicators=...
 // left by the impact icons, and calls options.onChange(setId).
 function addImpactSetSelect(selectOrSelector, options = {}) {
   const select = typeof selectOrSelector === 'string' ? document.querySelector(selectOrSelector) : selectOrSelector;
   if (!select) return null;
   const choices = [impactSetAdverse].concat(impactSets);
+  const titleOf = set => (options.titles && options.titles[set.id]) || set.title;
   select.innerHTML = `<option value="">${options.allLabel || 'All Impacts'}</option>`
-    + choices.map(set => `<option value="${set.id}" title="${set.indicators ? set.indicators.join(', ') : 'All except Prosperity (' + impactSetIndicators('prosperity') + ')'}">${set.title}</option>`).join('');
+    + choices.map(set => `<option value="${set.id}" title="${set.indicators ? set.indicators.join(', ') : 'All except Prosperity (' + impactSetIndicators('prosperity') + ')'}">${titleOf(set)}</option>`).join('');
   if (!select.getAttribute('aria-label')) select.setAttribute('aria-label', 'Impact set');
 
   const fromHash = () => {
@@ -115,7 +117,7 @@ function addImpactSetSelect(selectOrSelector, options = {}) {
         if (!set) return;
         const none = !keepEnabled.includes(set.id) && !available.some(code => impactSetIncludes(set.id, code));
         option.disabled = none;
-        option.textContent = none ? `${set.title} (not in this model)` : set.title;
+        option.textContent = none ? `${titleOf(set)} (not in this model)` : titleOf(set);
       });
     }
   };
