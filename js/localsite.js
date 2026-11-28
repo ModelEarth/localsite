@@ -3416,15 +3416,30 @@ function insertFullscreen() {
   var datascape = document.getElementById('datascape');
   if (datascape && datascape.parentElement) datascape.after(fullscreen);
   else (document.getElementById('main-content') || document.body).prepend(fullscreen);
-  if (!window.TalkCircle && !document.querySelector('[data-talk-circle]')) {
-    var talk = document.createElement('div');
-    talk.className = 'fullscreenTalk';
-    talk.setAttribute('data-talk-circle', webrootPath('engine/talk-circle.yaml'));
-    fullscreen.appendChild(talk);
-    includeCSS3(webrootPath('engine/css/talk-circle.css'));
-    loadScript(webrootPath('engine/js/talk-circle.js'));
-  }
+  addFullscreenTalk(fullscreen);
   return fullscreen;
+}
+// The talk circle (engine/js/talk-circle.js) over #fullscreen, in .fullscreenTalk (base.css), with the questions in yaml
+// (an address), else engine/talk-circle.yaml's. Once per page: not where the page has its own (engine/index.html).
+function addFullscreenTalk(fullscreen, yaml) {
+  if (!fullscreen || window.TalkCircle || document.querySelector('[data-talk-circle]')) return;
+  var talk = document.createElement('div');
+  talk.className = 'fullscreenTalk';
+  talk.setAttribute('data-talk-circle', yaml || webrootPath('engine/talk-circle.yaml'));
+  fullscreen.appendChild(talk);
+  includeCSS3(webrootPath('engine/css/talk-circle.css'));
+  loadScript(webrootPath('engine/js/talk-circle.js'));
+}
+// A page's own #fullscreen gets the talk circle when it asks with data-talk, naming its questions' .yaml file beside the
+// page, or engine/talk-circle.yaml's when empty: <div id="fullscreen" data-talk="talk-circle.yaml"> (profile/footprint/).
+// TALK_ALL_PAGES gives every page's #fullscreen the circle, with engine/talk-circle.yaml's questions unless it names its
+// own. Either way, only where agentsLocal() allows Claude's replies.
+var TALK_ALL_PAGES = false;
+function initFullscreenTalk() {
+  var fullscreen = document.getElementById('fullscreen');
+  if (!fullscreen || !(TALK_ALL_PAGES || fullscreen.hasAttribute('data-talk')) || !agentsLocal()) return;
+  var yaml = fullscreen.getAttribute('data-talk');
+  addFullscreenTalk(fullscreen, yaml ? new URL(yaml, location.href).href : '');
 }
 function placeEarthDisplay() {
   var fullscreen = insertFullscreen();
@@ -9690,5 +9705,7 @@ function siteConfigPath() {
 })();
 
 initFullscreenVoice();
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFullscreenTalk);
+else initFullscreenTalk();
 initBeanToggle();
 consoleLog("end localsite");
