@@ -3421,25 +3421,31 @@ function insertFullscreen() {
 }
 // The talk circle (engine/js/talk-circle.js) over #fullscreen, in .fullscreenTalk (base.css), with the questions in yaml
 // (an address), else engine/talk-circle.yaml's. Once per page: not where the page has its own (engine/index.html).
-function addFullscreenTalk(fullscreen, yaml) {
+// icon: the corner where it starts as a small talk icon instead of large (data-talk-icon, talk-circle.js), if any.
+function addFullscreenTalk(fullscreen, yaml, icon) {
   if (!fullscreen || window.TalkCircle || document.querySelector('[data-talk-circle]')) return;
   var talk = document.createElement('div');
   talk.className = 'fullscreenTalk';
   talk.setAttribute('data-talk-circle', yaml || webrootPath('engine/talk-circle.yaml'));
+  if (icon != null) talk.setAttribute('data-talk-icon', icon);
   fullscreen.appendChild(talk);
   includeCSS3(webrootPath('engine/css/talk-circle.css'));
   loadScript(webrootPath('engine/js/talk-circle.js'));
 }
 // A page's own #fullscreen gets the talk circle when it asks with data-talk, naming its questions' .yaml file beside the
 // page, or engine/talk-circle.yaml's when empty: <div id="fullscreen" data-talk="talk-circle.yaml"> (profile/footprint/).
-// TALK_ALL_PAGES gives every page's #fullscreen the circle, with engine/talk-circle.yaml's questions unless it names its
-// own. Either way, only where agentsLocal() allows Claude's replies.
+// With data-talk-icon too, it starts as a small talk icon that opens it, in the corner named (upper-left, lower-left or
+// lower-right), else in the lower right before the voice widget's settings gear: <div id="fullscreen" data-talk
+// data-talk-icon="lower-right"> (profile/trade/advantage/). TALK_ALL_PAGES gives every page's #fullscreen the circle, with
+// engine/talk-circle.yaml's questions unless it names its own, starting as the icon in the lower right on pages that
+// don't ask for it with data-talk. Either way, only where agentsLocal() allows Claude's replies.
 var TALK_ALL_PAGES = false;
 function initFullscreenTalk() {
   var fullscreen = document.getElementById('fullscreen');
   if (!fullscreen || !(TALK_ALL_PAGES || fullscreen.hasAttribute('data-talk')) || !agentsLocal()) return;
   var yaml = fullscreen.getAttribute('data-talk');
-  addFullscreenTalk(fullscreen, yaml ? new URL(yaml, location.href).href : '');
+  var icon = fullscreen.hasAttribute('data-talk') ? fullscreen.getAttribute('data-talk-icon') : 'lower-right';
+  addFullscreenTalk(fullscreen, yaml ? new URL(yaml, location.href).href : '', icon);
 }
 function placeEarthDisplay() {
   var fullscreen = insertFullscreen();
@@ -3705,7 +3711,7 @@ function showEarthClickNote(e) {
 // its expand icon (miniNavClosed(), html.mininavClosed). The expand icon, at the pill's left end, shows its first few tabs
 // (MININAV_TABS) when clicked, and hides them again; swiped right it shows all of them; swiped up or double-clicked it
 // brings the set back and the pill goes. Arrow keys on it do the same. A tab in the pill brings the set back on that tab.
-var MININAV_TABS = 3;
+var MININAV_TABS = 4;
 var MININAV_SWIPE = 24; // px a swipe on the expand icon moves before it counts
 var MININAV_DOUBLE = 400; // ms between the clicks of a double-click on the expand icon
 var miniNavClickAt = 0; // When the expand icon was last clicked, kept as the pill redraws it

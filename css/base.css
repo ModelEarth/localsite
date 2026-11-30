@@ -3573,6 +3573,11 @@ html:has(#fullscreen.fullscreen-fixed) #main-footer { position: relative; z-inde
     padding: 16px;
     box-sizing: border-box;
 }
+/* A Leaflet map in #fullscreen (profile/trade/advantage/'s #map) gets its own stacking context, so its panes (z-index
+   400 and up) stay under the talk circle (101) and its talk icon. */
+#fullscreen:has(> .fullscreenTalk) > .leaflet-container {
+    isolation: isolate;
+}
 #fullscreen > #mainEarthDisplay #mainframe {
     height: 100%;
     min-height: 0;
