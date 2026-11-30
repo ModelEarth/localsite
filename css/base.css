@@ -4021,6 +4021,12 @@ html[data-earth-slider="onmap"] #earthSlidersUnder #slider-full-track .noUi-touc
 html.mapoverlayHidden .mapoverlay {
     display: none;
 }
+/* It also steps aside while the bean's panel (#beanPanel, html.beanPanelOpen) or a set of page tabs (page-tabs.js,
+   html.pagetabsOpen, such as the talk circle's #infoTabs) is open over #fullscreen, and comes back as they close. */
+html.beanPanelOpen .mapoverlay:not(.pagetabs),
+html.pagetabsOpen .mapoverlay:not(.pagetabs) {
+    display: none;
+}
 #beanLayer > #mininavpill {
     pointer-events: auto;
     position: absolute;
@@ -4031,16 +4037,21 @@ html.mapoverlayHidden .mapoverlay {
 html.beanPanelOpen #beanLayer > #mininavpill {
     visibility: hidden;
 }
+/* The pill always shows its first tab, the current page's (.mininav-current, localsite.js pageTabName()), and its
+   expand icon and tab set's tabs only in place of the content over the map (html.mapoverlayHidden or mininavClosed). */
 #mininavpill {
-    display: none;
+    display: flex;
     align-items: center;
     gap: 2px;
     height: 40px;
     padding: 0 4px;
 }
-html.mapoverlayHidden #mininavpill,
-html.mininavClosed #mininavpill {
-    display: flex;
+html:not(.mapoverlayHidden):not(.mininavClosed) #mininavpill > :not(.mininav-current),
+#mininavpill:empty {
+    display: none;
+}
+#fullscreen.fullscreenEmpty #mininavpill {
+    display: none;
 }
 #mininavpill button {
     display: flex;
@@ -4220,6 +4231,17 @@ html.mininavClosed #mininavpill {
     inset: 0;
     z-index: 999;
     pointer-events: none;
+}
+/* In a #fullscreen that isn't fixed over the window (localsite.js initBeanToggle()), over its own lower left */
+#fullscreen > #beanLayer {
+    position: absolute;
+}
+/* With the talk circle's icon in the lower left (engine/js/talk-circle.js), the bean and the pill move right of it. */
+#fullscreen:has(> .talk-circle-dock[data-pos="lower-left"]:not([hidden])) > #beanLayer > #beanToggle {
+    left: 72px;
+}
+#fullscreen:has(> .talk-circle-dock[data-pos="lower-left"]:not([hidden])) > #beanLayer > #mininavpill {
+    left: 122px;
 }
 #beanToggle {
     pointer-events: auto;

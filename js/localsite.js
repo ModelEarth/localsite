@@ -3467,9 +3467,9 @@ function placeEarthDisplay() {
       var syncEarthShown = function() {
         var shown = earthDisplay.parentElement === fullscreen && earthDisplay.style.display !== 'none';
         fullscreen.classList.toggle('earthShown', shown);
-        homeMiniNavPill();
+        if (miniNavPill) renderMiniNavPill(); else homeMiniNavPill();
         var othersShow = Array.prototype.some.call(fullscreen.children, function(child) {
-          if (child === earthDisplay || child.id === 'earthPlayPauseButton' || child.id === 'filterFieldCloseX' || child.classList.contains('filterToggleLone')) return false;
+          if (child === earthDisplay || child.id === 'beanLayer' || child.id === 'earthPlayPauseButton' || child.id === 'filterFieldCloseX' || child.classList.contains('filterToggleLone')) return false;
           var style = getComputedStyle(child);
           return style.display !== 'none' && style.visibility !== 'hidden';
         });
@@ -3711,6 +3711,11 @@ function showEarthClickNote(e) {
 // its expand icon (miniNavClosed(), html.mininavClosed). The expand icon, at the pill's left end, shows its first few tabs
 // (MININAV_TABS) when clicked, and hides them again; swiped right it shows all of them; swiped up or double-clicked it
 // brings the set back and the pill goes. Arrow keys on it do the same. A tab in the pill brings the set back on that tab.
+// The pill starts with the current page's tab (pageTabName(), such as "Trade Flows"), which shows whenever #fullscreen
+// does, with or without the set's tabs. It's marked current while the page's own background shows, and a click on it
+// brings that back from another one: it closes the Earth map, and a page's background shown here from another page
+// (data-staged-background, such as the Impact Map from profile/footprint/js/footprint-layout.js) goes on the
+// fullscreen:current event.
 var MININAV_TABS = 4;
 var MININAV_SWIPE = 24; // px a swipe on the expand icon moves before it counts
 var MININAV_DOUBLE = 400; // ms between the clicks of a double-click on the expand icon
@@ -3788,13 +3793,25 @@ function renderMiniNavPill() {
   var selected = tabs.filter(function(t) { return t.getAttribute('aria-selected') === 'true'; })[0];
   var shown = miniNavLevel === 'all' ? tabs : miniNavLevel === 'icon' ? [] : tabs.slice(0, MININAV_TABS);
   if (miniNavLevel === 'few' && selected && shown.indexOf(selected) < 0) shown[shown.length - 1] = selected;
+  var current = pageTabName(), atHome = pageBackgroundShown();
   // Drawn again only when it changes, so a press or swipe on it isn't cut short by its buttons being replaced
-  var drawn = JSON.stringify([miniNavLevel, tabs.length, shown.map(miniNavLabel), selected ? miniNavLabel(selected) : '']);
+  var drawn = JSON.stringify([miniNavLevel, tabs.length, shown.map(miniNavLabel), selected ? miniNavLabel(selected) : '', current, atHome]);
   if (pill.dataset.drawn === drawn && pill.firstChild && list === miniNavPillList) { homeMiniNavPill(); return; }
   pill.dataset.drawn = drawn;
   miniNavPillList = list;
   pill.innerHTML = '';
-  pill.appendChild(miniNavExpand(selected || tabs[0], tabs.length));
+  if (current) {
+    var home = document.createElement('button');
+    home.type = 'button';
+    home.className = 'mininav-current';
+    home.textContent = current;
+    home.title = atHome ? current + ': this page' : 'Back to ' + current;
+    if (atHome) home.setAttribute('aria-current', 'page');
+    home.addEventListener('click', showPageBackground);
+    pill.appendChild(home);
+  }
+  pill.classList.toggle('mininav-has-set', !!list);
+  if (list) pill.appendChild(miniNavExpand(selected || tabs[0], tabs.length));
   shown.forEach(function(tab) {
     var btn = document.createElement('button');
     btn.type = 'button';
@@ -3805,6 +3822,48 @@ function renderMiniNavPill() {
     pill.appendChild(btn);
   });
   homeMiniNavPill();
+}
+// A short name for the page: the mini nav pill's first tab, and the page's name for Claude (voice-chat.js sends it as
+// pageName). <meta name="page-tab" content="Trade Flows"> names it, else the browser title does, without the site's
+// name before it (localsiteTitle, navigation.js: "Georgia.org - ") and only its first part (before " - ", " | " or ":").
+// A long one keeps its first words up to PAGE_TAB_CHARS, at least one: "Import Dependency and Competitive Advantage" is
+// "Import".
+var PAGE_TAB_CHARS = 16;
+function pageTabName() {
+  var meta = document.querySelector('meta[name="page-tab"]');
+  var name = meta && (meta.getAttribute('content') || '').trim();
+  if (name) return name;
+  var title = (document.title || '').trim();
+  if (localsiteTitle && title.indexOf(localsiteTitle + ' - ') === 0) title = title.slice(localsiteTitle.length + 3);
+  title = title.split(/\s+[-–—|]\s+|:\s/)[0].trim();
+  if (title.length <= PAGE_TAB_CHARS) return title;
+  var words = title.split(/\s+/), short = words[0];
+  for (var i = 1; i < words.length && (short + ' ' + words[i]).length <= PAGE_TAB_CHARS; i++) short += ' ' + words[i];
+  return short.replace(/\s+(and|or|of|the|for|to|in|&)$/i, '');
+}
+window.pageTabName = pageTabName;
+// Whether #fullscreen shows the page's own background, not another page's (data-staged-background) or the Earth map,
+// unless the Earth map is the page's own (data-earth-background on #fullscreen, as on engine).
+function earthIsHome(fullscreen) { return !!fullscreen && fullscreen.hasAttribute('data-earth-background'); }
+function pageBackgroundShown() {
+  var fullscreen = document.getElementById('fullscreen');
+  if (!fullscreen) return true;
+  var earth = fullscreen.classList.contains('earthShown');
+  return earth === earthIsHome(fullscreen) && !fullscreen.querySelector(':scope > [data-staged-background]');
+}
+// The current page's tab: back to the page's own background (see MININAV_TABS above), the Earth map opened again
+// where it's the page's own.
+function showPageBackground() {
+  var fullscreen = document.getElementById('fullscreen');
+  var earth = fullscreen && fullscreen.classList.contains('earthShown');
+  if (earth && !earthIsHome(fullscreen)) {
+    var close = document.getElementById('earthClose');
+    if (close) close.click();
+    setMapOverlayHidden(false); // The page's panels over it, closed while the map was in use, come back with it
+  }
+  else if (fullscreen && !earth && earthIsHome(fullscreen) && typeof goHash === 'function') goHash({ geoview: 'earth' });
+  document.dispatchEvent(new CustomEvent('fullscreen:current'));
+  setTimeout(renderMiniNavPill, 0);
 }
 // The set back on this tab (a closed set opens on it), and the pill gone.
 function miniNavOpen(tab) {
@@ -3972,20 +4031,22 @@ function toggleBeanPanel(open) {
   }
   mainEarthFilters.setMapPanelOpen(open);
   var filtersDiv = document.getElementById('beanPanel');
-  if (open && filtersDiv && filtersDiv.getClientRects().length) {
+  // Opened from the bean, the panel is over the map by the bean, already in view, so the page doesn't scroll.
+  if (open && filtersDiv && filtersDiv.getClientRects().length && !filtersDiv.closest('#beanLayer')) {
     filtersDiv.scrollIntoView({behavior: 'smooth', block: 'nearest'});
   }
 }
-// The bean: a button in the lower left of a page with #fullscreen.fullscreen-fixed (project/care, project/goals) that
-// opens and closes #beanPanel, as the tune circle does on the Earth map. It's in its own layer over the page
-// (#beanLayer, base.css), where the panel it opens goes too, so the page's content (project/goals: its tabs) doesn't cover
-// them. It hides while the panel is open (closed with the close-X beside the panel's three dots, earth-filters.js), and
-// steps aside for the map's own controls there (#earthControls).
+// The bean: a button in the lower left of a page's #fullscreen that opens and closes #beanPanel, as the tune circle does
+// on the Earth map, with the mini nav pill to its right. It's in its own layer (#beanLayer, base.css), where the panel it
+// opens goes too, so the page's content (project/goals: its tabs) doesn't cover them: over the window for a
+// #fullscreen.fullscreen-fixed (project/care, project/goals), else in #fullscreen, over its lower left (engine,
+// profile/footprint, profile/trade/advantage). It hides while the panel is open (closed with the close-X beside the
+// panel's three dots, earth-filters.js), and steps aside for the map's own controls (#earthControls), where the pill goes.
 var BEAN_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 13.3C2.6 9 5.3 5.6 9 5.9c1.7.1 2.6 1.2 4.1 1.2 1.6 0 2.6-1.4 4.4-1.1 2.5.4 3.8 3 3.1 6-1 4.6-5.2 8.4-10 8.4-3.6 0-6.6-2.5-7.4-7.1z"/><path d="M6.6 11.2c.5-1.4 1.7-2.2 3.1-2.1"/></g></svg>';
 function initBeanToggle() {
   waitForElm('#fullscreen').then(function() {
     var fullscreen = document.getElementById('fullscreen');
-    if (!fullscreen || !fullscreen.classList.contains('fullscreen-fixed') || document.getElementById('beanToggle')) return;
+    if (!fullscreen || document.getElementById('beanToggle')) return;
     var bean = document.createElement('button');
     bean.type = 'button';
     bean.id = 'beanToggle';
@@ -4002,7 +4063,11 @@ function initBeanToggle() {
     var layer = document.createElement('div');
     layer.id = 'beanLayer';
     layer.appendChild(bean);
-    document.body.appendChild(layer);
+    (fullscreen.classList.contains('fullscreen-fixed') ? document.body : fullscreen).appendChild(layer);
+    // The pill, with the current page's tab, from the start, and again as the browser title gets the site's name
+    renderMiniNavPill();
+    var title = document.querySelector('head > title');
+    if (title) new MutationObserver(function() { renderMiniNavPill(); }).observe(title, { childList: true, characterData: true, subtree: true });
   });
 }
 function syncBeanPanelOpen() {
