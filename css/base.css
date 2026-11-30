@@ -2717,6 +2717,12 @@ body.dark .site-logo-light, body:not(.dark) .site-logo-dark {
     display: none;
   }
 }
+/* Once the user hides the search filters' bar (html.filterBarHidden, showSearchFilter() in localsite.js), the Search icon
+   at the top of the settings shows, so it can bring the bar back, also on sites that hide it there (its .earth wrapper,
+   shown only on Model Earth sites by navigation.js). */
+html.filterBarHidden #goatIcons .earth:has(> .showSearch) {
+  display: block !important;
+}
 
 #headerIcons {
   color:#aaa;
@@ -3710,9 +3716,9 @@ html:has(#fullscreen.fullscreen-fixed) #main-footer { position: relative; z-inde
     line-height: 1;
 }
 /* In #fullscreen, the map's controls stack down its upper right, 20px in and 22px down, 8px apart, as 32px circles in
-   tab order (stackEarthControls() in localsite.js): the search filters' section toggle (#filterFieldToggleHolder,
-   whose menu opens to the stack's left), the close-X (#earthClose), zoom in, zoom out and, while the globe has the
-   pointer, the scroll circle (#earthScrollButton). In the lower left, 10px in, a tune circle (#earthControlsToggle, initEarthControls()
+   tab order (stackEarthControls() in localsite.js): while the search filters' bar is hidden, its section toggle
+   (#filterFieldToggleHolder, whose menu opens to the stack's left), then zoom in, zoom out, the close-X (#earthClose)
+   and, while the globe has the pointer, the scroll circle (#earthScrollButton). In the lower left, 10px in, a tune circle (#earthControlsToggle, initEarthControls()
    in localsite.js), in a dark bar with the date to its right, opens and closes the filters panel (#beanPanel).
    A click on the date shows its picker in its place. While the filters panel is open, the clock replaces the tune circle. */
 #fullscreen > #mainEarthDisplay .earth-zoom-controls {
@@ -3739,6 +3745,7 @@ html:has(#fullscreen.fullscreen-fixed) #main-footer { position: relative; z-inde
     right: auto;
 }
 #fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldToggleHolder,
+.mapControlStack > #filterFieldToggleHolder,
 #fullscreen > #filterFieldToggleHolder,
 #fullscreen > #filterFieldCloseX {
     float: none;
@@ -3751,14 +3758,17 @@ html:has(#fullscreen.fullscreen-fixed) #main-footer { position: relative; z-inde
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 #fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldToggleHolder:hover,
+.mapControlStack > #filterFieldToggleHolder:hover,
 #fullscreen > #filterFieldToggleHolder:hover,
 #fullscreen > #filterFieldCloseX:hover,
 #fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldToggleHolder:focus-visible,
+.mapControlStack > #filterFieldToggleHolder:focus-visible,
 #fullscreen > #filterFieldToggleHolder:focus-visible,
 #fullscreen > #filterFieldCloseX:focus-visible {
     background-color: rgba(20, 20, 20, 0.85);
 }
 #fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldToggleHolder .filter-toggle-circle,
+.mapControlStack > #filterFieldToggleHolder .filter-toggle-circle,
 #fullscreen > #filterFieldToggleHolder .filter-toggle-circle,
 #fullscreen > #filterFieldCloseX .filter-toggle-circle {
     display: none; /* The stack's circle replaces it */
@@ -3768,46 +3778,185 @@ html:has(#fullscreen.fullscreen-fixed) #main-footer { position: relative; z-inde
 }
 /* The dots wider in all (15.5px) than in the search filters' 13px: 3.5px each, 6px apart */
 #fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldToggleHolder .filter-field-toggle-icon,
+.mapControlStack > #filterFieldToggleHolder .filter-field-toggle-icon,
 #fullscreen > #filterFieldToggleHolder .filter-field-toggle-icon {
     width: 15.5px;
     height: 3.5px;
 }
 #fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldToggleHolder .filter-toggle-dot,
+.mapControlStack > #filterFieldToggleHolder .filter-toggle-dot,
 #fullscreen > #filterFieldToggleHolder .filter-toggle-dot {
     width: 3.5px;
     height: 3.5px;
     background: #fff;
 }
 #fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldToggleHolder .filter-toggle-dot:nth-child(2),
+.mapControlStack > #filterFieldToggleHolder .filter-toggle-dot:nth-child(2),
 #fullscreen > #filterFieldToggleHolder .filter-toggle-dot:nth-child(2) {
     left: 6px;
 }
 #fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldToggleHolder .filter-toggle-dot:nth-child(3),
+.mapControlStack > #filterFieldToggleHolder .filter-toggle-dot:nth-child(3),
 #fullscreen > #filterFieldToggleHolder .filter-toggle-dot:nth-child(3) {
     left: 12px;
 }
-#fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldMenu {
+#fullscreen > #mainEarthDisplay .earth-zoom-controls > #filterFieldMenu,
+.mapControlStack > #filterFieldMenu {
     top: 0;
     right: calc(100% + 8px);
 }
-/* The stack shows one circle, the search filters' toggle, until it's hovered or has focus or the toggle's menu is
-   open. Then the close-X and zoom in and out slide open below it. */
-#fullscreen > #mainEarthDisplay .earth-zoom-controls:has(> #filterFieldToggleHolder) > #earthClose,
-#fullscreen > #mainEarthDisplay .earth-zoom-controls:has(> #filterFieldToggleHolder) > .earth-control-zoom {
+/* The stack (the Earth map's, and a page map's .mapControlStack) shows zoom in and out, and its close-X slides open below
+   them while it's hovered or has focus. While it holds the search filters' toggle (their bar hidden), it shows only the
+   toggle until then, and zoom in and out slide open with the close-X. Where there's no hover (touch screens, and narrow
+   windows), all of them show. */
+#fullscreen > #mainEarthDisplay .earth-zoom-controls > #earthClose,
+#fullscreen > #mainEarthDisplay .earth-zoom-controls:has(> #filterFieldToggleHolder) > .earth-control-zoom,
+.mapControlStack > .mapControlClose,
+.mapControlStack:has(> #filterFieldToggleHolder) > .mapControlZoom {
     max-height: 0;
-    margin-top: -8px; /* Takes back the stack's gap */
+    margin-top: calc(-1 * var(--stack-gap, 8px)); /* Takes back the stack's gap */
     opacity: 0;
     overflow: hidden;
     pointer-events: none;
     transition: max-height 0.2s ease, margin-top 0.2s ease, opacity 0.15s ease;
 }
 #fullscreen > #mainEarthDisplay .earth-zoom-controls:is(:hover, :focus-within, :has(> #filterFieldMenu:not([style*="none"]))) > #earthClose,
-#fullscreen > #mainEarthDisplay .earth-zoom-controls:is(:hover, :focus-within, :has(> #filterFieldMenu:not([style*="none"]))) > .earth-control-zoom {
-    max-height: 72px;
+#fullscreen > #mainEarthDisplay .earth-zoom-controls:is(:hover, :focus-within, :has(> #filterFieldMenu:not([style*="none"]))) > .earth-control-zoom,
+.mapControlStack:is(:hover, :focus-within, :has(> #filterFieldMenu:not([style*="none"]))) > .mapControlClose,
+.mapControlStack:is(:hover, :focus-within, :has(> #filterFieldMenu:not([style*="none"]))) > .mapControlZoom {
+    max-height: 80px; /* Zoom in and out: 2 buttons up to 36px and their gap */
     margin-top: 0;
     opacity: 1;
     overflow: visible;
     pointer-events: auto;
+}
+/* Hovering the search filters' toggle in their bar (or the header's copy of it), or its menu open there, also shows the
+   close-X, so it shows with the toggle above the map's controls rather than only once the pointer crosses to them. The
+   see-through bridge over the gap between them (#filterToggleBridge, localsite.js) keeps it shown on the way down. */
+html:has(#rightIcons > #filterFieldToggleHolder:hover, #filterFieldToggleInHeader:hover, #filterToggleBridge:hover, #filterFieldsHolder #filterFieldMenu:not([style*="none"])) #fullscreen > #mainEarthDisplay .earth-zoom-controls > #earthClose,
+html:has(#rightIcons > #filterFieldToggleHolder:hover, #filterFieldToggleInHeader:hover, #filterToggleBridge:hover, #filterFieldsHolder #filterFieldMenu:not([style*="none"])) .mapControlStack > .mapControlClose {
+    max-height: 80px;
+    margin-top: 0;
+    opacity: 1;
+    overflow: visible;
+    pointer-events: auto;
+}
+@media (hover: none), (max-width: 600px) {
+    #fullscreen > #mainEarthDisplay .earth-zoom-controls > #earthClose,
+    #fullscreen > #mainEarthDisplay .earth-zoom-controls > .earth-control-zoom,
+    .mapControlStack > .mapControlClose,
+    .mapControlStack > .mapControlZoom {
+        max-height: 80px; /* Zoom in and out: 2 buttons up to 36px and their gap */
+        margin-top: 0;
+        opacity: 1;
+        overflow: visible;
+        pointer-events: auto;
+    }
+}
+/* A page's own Leaflet map's stack (initMapControls() in localsite.js), 12px into its upper right, in the Earth map's
+   32px see-through circles. The map's view closes from its close-X (.mapViewClosed). */
+.mapControlStack {
+    position: absolute;
+    z-index: 1001; /* Over Leaflet's panes and controls (up to 1000), and a legend beside it */
+    top: 12px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.mapControlStack .mapControlZoom {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.mapControlStack button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    font: 400 26px/1 Arial, sans-serif;
+    color: rgba(255, 255, 255, 0.85);
+    background-color: rgba(40, 40, 40, 0.6);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+}
+.mapControlStack .mapControlZoom button {
+    padding-bottom: 3px; /* + and - sit a little low in their line */
+}
+.mapControlStack button .material-icons {
+    font-size: 20px;
+}
+.mapControlStack button:hover,
+.mapControlStack button:focus-visible {
+    color: #fff;
+    background-color: rgba(20, 20, 20, 0.85);
+}
+.mapControlStack button:disabled {
+    color: rgba(255, 255, 255, 0.35);
+    cursor: default;
+}
+.mapControlStack > #filterFieldToggleHolder {
+    position: relative;
+    cursor: pointer;
+}
+.mapControlStack > #filterFieldMenu {
+    position: absolute;
+}
+/* .squareclass on the stack (added by initMapControls()) brings back the dark squares the Leaflet maps' zoom buttons had
+   (localsite map.css): 36px, #555, 6px apart, without their light gray border. Without it, the buttons are the circles above. */
+.mapControlStack.squareclass {
+    --stack-gap: 6px; /* Also taken back by a hidden button (margin-top above) */
+}
+.mapControlStack.squareclass,
+.mapControlStack.squareclass .mapControlZoom {
+    gap: 6px;
+}
+.mapControlStack.squareclass button,
+.mapControlStack.squareclass > #filterFieldToggleHolder {
+    box-sizing: border-box;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 6px;
+    color: #fff;
+    background-color: #555;
+}
+.mapControlStack.squareclass .mapControlZoom button {
+    font: bold 26px/1 'Lucida Console', Monaco, monospace; /* As Leaflet's zoom buttons (leaflet.css, map.css) */
+    padding-bottom: 4px; /* Monospace + and - sit below the middle of their line */
+}
+.mapControlStack.squareclass .mapControlClose svg {
+    width: 18px;
+    height: 18px;
+}
+.mapControlStack.squareclass .mapControlClose path {
+    stroke-width: 3.6; /* As bold as the + and - */
+    stroke-linecap: square;
+}
+.mapControlStack.squareclass button:hover,
+.mapControlStack.squareclass button:focus-visible,
+.mapControlStack.squareclass > #filterFieldToggleHolder:hover,
+.mapControlStack.squareclass > #filterFieldToggleHolder:focus-visible {
+    background-color: #333;
+}
+.mapControlStack.squareclass button:disabled {
+    color: rgba(255, 255, 255, 0.4);
+    background-color: #555;
+}
+#filterToggleBridge {
+    position: fixed;
+    z-index: 100000;
+}
+.mapControlStack > #filterFieldCloseX,
+.mapViewClosed {
+    display: none !important;
 }
 /* While its menu is open, the stack comes forward over the talk circle (z-index 101, or 102 beside page tabs), since the
    menu's own z-index only counts within the stack. The footer (z-index 103) still covers it. !important is over the
@@ -4027,18 +4176,22 @@ html.beanPanelOpen .mapoverlay:not(.pagetabs),
 html.pagetabsOpen .mapoverlay:not(.pagetabs) {
     display: none;
 }
+/* Beside the bean, the pill is shaded as the bean is (#beanToggle): a see-through gray, lighter over a light page. */
 #beanLayer > #mininavpill {
     pointer-events: auto;
     position: absolute;
     top: auto;
     left: 60px;
     bottom: 12px;
+    background-color: rgba(40, 40, 40, 0.6);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 html.beanPanelOpen #beanLayer > #mininavpill {
     visibility: hidden;
 }
-/* The pill always shows its first tab, the current page's (.mininav-current, localsite.js pageTabName()), and its
-   expand icon and tab set's tabs only in place of the content over the map (html.mapoverlayHidden or mininavClosed). */
+/* The pill's first tab, the current page's (.mininav-current, localsite.js pageTabName()), shows only while a page tab
+   set (#infoTabs) is open (html.pagetabsOpen), and closes it. Its expand icon and tab set's tabs show only in place of
+   the content over the map (html.mapoverlayHidden or mininavClosed). With neither, the pill is hidden. */
 #mininavpill {
     display: flex;
     align-items: center;
@@ -4047,6 +4200,9 @@ html.beanPanelOpen #beanLayer > #mininavpill {
     padding: 0 4px;
 }
 html:not(.mapoverlayHidden):not(.mininavClosed) #mininavpill > :not(.mininav-current),
+html:not(.pagetabsOpen) #mininavpill > .mininav-current,
+html:not(.pagetabsOpen):not(.mapoverlayHidden):not(.mininavClosed) #mininavpill,
+html:not(.pagetabsOpen) #mininavpill:not(:has(> :not(.mininav-current))),
 #mininavpill:empty {
     display: none;
 }
@@ -4069,25 +4225,50 @@ html:not(.mapoverlayHidden):not(.mininavClosed) #mininavpill > :not(.mininav-cur
     color: rgba(255, 255, 255, 0.75);
     background: none;
 }
+/* A hover turns dark, as the bean's does */
 #mininavpill button:hover,
 #mininavpill button:focus-visible {
     color: #fff;
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(20, 20, 20, 0.85);
 }
 #mininavpill button[aria-current="true"] {
     color: #fff;
     font-weight: 600;
     background-color: rgba(255, 255, 255, 0.16);
 }
+/* The expand icon's two halves (localsite.js miniNavExpand()), split on the diagonal from its upper right corner to its
+   lower left: the upper left one opens the tab set (the up arrow), the lower right one shows all its tabs (the right
+   arrow). Hovering the icon darkens both halves, the one under the pointer most. */
 #mininavpill .mininav-expand {
+    position: relative;
     width: 32px;
     padding: 0;
     border-radius: 50%;
+    overflow: hidden;
     touch-action: none;
 }
-#mininavpill .mininav-expand .material-icons {
-    font-size: 18px;
-    line-height: 1;
+#mininavpill .mininav-expand:hover {
+    background: none;
+}
+#mininavpill .mininav-expand svg {
+    position: relative;
+    pointer-events: none;
+}
+#mininavpill .mininav-half {
+    position: absolute;
+    inset: 0;
+}
+#mininavpill .mininav-half-up {
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+#mininavpill .mininav-half-right {
+    clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+#mininavpill .mininav-expand:hover .mininav-half {
+    background-color: rgba(20, 20, 20, 0.35);
+}
+#mininavpill .mininav-expand .mininav-half:hover {
+    background-color: rgba(20, 20, 20, 0.85);
 }
 /* The column on the left: the tune circle, or the clock (#slider-toggle-btn) in its place while the filters panel is
    open. Above #earth-picker-backdrop, so the clock can close the picker. */

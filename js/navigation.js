@@ -3578,9 +3578,17 @@ if (typeof $ !== 'undefined') {
             .toggle(hasEarthView || hasEarthDisplay)
             .text(hasVisibleEarthDisplay ? "Close Earth View" : "Open Earth View");
         $("#filterFieldMenuClose").toggle(hasGeoview && !hasEarthView);
+        // A page's own map with the map controls stack (initMapControls() in localsite.js) closes and opens here too
+        const pageMap = typeof window.pageMapState === "function" ? window.pageMapState() : { has: false };
+        $("#filterFieldMenuPageMap")
+            .toggle(pageMap.has && !hasGeoview)
+            .text(pageMap.closed ? "Open Map View" : "Close Map View");
         $("#filterFieldMenuCloseApps").toggle(hasAppview);
+        // While the bar is hidden (its toggle then in the map's controls, localsite.js placeFilterToggle()), this brings it back
+        const barShown = typeof window.filterBarShown === "function" ? window.filterBarShown() : $("#filterFieldsHolder").is(":visible");
+        $("#filterFieldMenuHide").text(barShown ? "Hide Filter Bar" : "Show Filter Bar");
         // The first divider sits below "Close Map View" and should only show when a close action is visible.
-        $("#filterFieldMenu .menuToggleDivider").first().toggle(hasGeoview || hasAppview || hasEarthDisplay);
+        $("#filterFieldMenu .menuToggleDivider").first().toggle(hasGeoview || hasAppview || hasEarthDisplay || pageMap.has);
         $("#filterFieldMenu .menuToggleItem[data-action='county']").toggle(!!hash.state);
         $("#filterFieldMenu .menuToggleItem[data-action]").each(function() {
             const action = $(this).data("action");
@@ -3812,6 +3820,14 @@ if (typeof $ !== 'undefined') {
         requestAnimationFrame(() => {
             window.scrollTo(0, scrollTop);
         });
+        event.stopPropagation();
+    });
+    $(document).on("click", "#filterFieldMenuPageMap", function(event) {
+        $("#filterFieldMenu").hide();
+        if (typeof window.togglePageMap === "function") {
+            window.togglePageMap();
+        }
+        refreshFilterToggleIcon();
         event.stopPropagation();
     });
     $(document).on("click", "#filterFieldMenuCloseEarth", function(event) {

@@ -3202,10 +3202,13 @@ function loadCountryNames() {
   return countryNamesPromise;
 }
 
+// Hidden by the user (its "Hide Filter Bar" or the Search icon), the bar leaves html.filterBarHidden, which shows the
+// Search icon (.showSearch) at the top of the settings (#goatIcons, base.css) on sites that otherwise hide it there.
 function showSearchFilter() {
   if ($("#filterFieldsHolder").is(':visible') ) {
     $("#filterFieldsHolder").hide();
     $("#showSideFromHeader").show();
+    document.documentElement.classList.add('filterBarHidden');
     return;
   }
   let loadFilters = false;
@@ -3237,6 +3240,7 @@ function showSearchFilter() {
       consoleLog("Hide #filterFieldsHolder");
       $("#filterFieldsHolder").hide();
       $("#filterFieldsHolder").addClass("filterFieldsHidden");
+      document.documentElement.classList.add('filterBarHidden');
     } else {
       // #datascape is needed for map/index.html to apply $("#filterFieldsHolder").show()
       // Also prevents search filter from flashing briefly in map/index.html before moving into #datascape
@@ -3290,17 +3294,95 @@ function revealFilters() {
   $("#showSideFromHeader").hide();
   $("#filterFieldsHolder").show();
   $("#filterFieldsHolder").removeClass("filterFieldsHidden");
+  document.documentElement.classList.remove('filterBarHidden');
   //$("#filterbaroffset").show();
   $(".hideWhenPop").show();
   $('html,body').scrollTop(0);
 }
-// The search filters' section toggle (#filterFieldToggleHolder, map/filter.html) and its menu. While the Earth map
-// shows, they go first in the map's stack of controls (stackEarthControls in placeEarthDisplay()), and back to
-// where they were (filterToggleHome) once it closes. A page without the search filters, like project/goals, gets
-// them from load too, taken from filter.html (.filterToggleLone): in #fullscreen's upper right, where the map's
-// controls stack, else at the start of the header's icons. Once the search filters load, their own replace them.
+// The search filters' section toggle (#filterFieldToggleHolder, map/filter.html) and its menu. They stay in the search
+// filters' bar while it shows (filterBarShown()). While it's hidden ("Hide Filter Bar"), they go first in the stack of
+// controls of the map that shows (placeFilterToggle()): the Earth map's (stackEarthControls in placeEarthDisplay()),
+// else a page's own map's (.mapControlStack, initMapControls()), and back to where they were (filterToggleHome) once
+// neither shows. A page without the search filters, like project/goals, gets them from load too, taken from
+// filter.html (.filterToggleLone): in #fullscreen's upper right, where the map's controls stack, else at the start of
+// the header's icons. Once the search filters load, their own replace them.
 var filterToggleHome = null;
 var restackEarthControls = null;
+var pageMapStacks = []; // Each page map's .mapControlStack (initMapControls())
+function filterBarShown() {
+  var holder = document.getElementById('filterFieldsHolder');
+  return !!holder && holder.getClientRects().length > 0;
+}
+window.filterBarShown = filterBarShown; // The toggle's menu says Hide or Show Filter Bar by it (navigation.js)
+function filterToggleStack() {
+  return filterBarShown() ? null : shownMapStack();
+}
+// The stack of controls of the map that shows: the Earth map's, else a page map's
+function shownMapStack() {
+  var fullscreen = document.getElementById('fullscreen');
+  var earth = fullscreen && fullscreen.classList.contains('earthShown') &&
+    fullscreen.querySelector('#mainEarthDisplay .earth-zoom-controls');
+  if (earth) return earth;
+  for (var i = 0; i < pageMapStacks.length; i++) {
+    if (pageMapStacks[i].isConnected && pageMapStacks[i].getClientRects().length) return pageMapStacks[i];
+  }
+  return null;
+}
+function placeFilterToggle() {
+  var toggle = document.getElementById('filterFieldToggleHolder'), menu = document.getElementById('filterFieldMenu');
+  if (!toggle) return;
+  readyFilterToggle(toggle);
+  var stack = filterToggleStack();
+  var inStack = !!toggle.parentElement && toggle.parentElement.matches('.earth-zoom-controls, .mapControlStack');
+  if (stack && toggle.parentElement !== stack) {
+    if (!inStack) {
+      var next = toggle.nextSibling === filterCloseX ? filterCloseX.nextSibling : toggle.nextSibling;
+      filterToggleHome = { parent: toggle.parentElement, next: next, menuParent: menu && menu.parentElement, menuNext: menu && menu.nextSibling };
+    }
+    stack.insertBefore(toggle, stack.firstChild);
+    if (menu) stack.appendChild(menu);
+  } else if (!stack && inStack && filterToggleHome) {
+    var back = function(el, parent, next) { parent.insertBefore(el, next && next.parentNode === parent ? next : null); };
+    back(toggle, filterToggleHome.parent, filterToggleHome.next);
+    if (menu && filterToggleHome.menuParent) back(menu, filterToggleHome.menuParent, filterToggleHome.menuNext);
+  }
+  placeFilterCloseX();
+}
+// Hovering the toggle in the bar shows the map's close-X too (base.css). Meanwhile a see-through bridge
+// (#filterToggleBridge) covers the gap from the toggle down to the map's controls, so the pointer stays over one of them
+// on its way down. It goes once the pointer leaves it or the toggle for anything else.
+var filterToggleBridge = null;
+function removeFilterToggleBridge() {
+  if (filterToggleBridge) filterToggleBridge.remove();
+  filterToggleBridge = null;
+}
+document.addEventListener('mouseover', function(e) {
+  var toggle = e.target.closest && e.target.closest('#filterFieldToggleHolder, #filterFieldToggleInHeader');
+  if (!toggle || toggle.closest('.earth-zoom-controls, .mapControlStack')) return;
+  var stack = shownMapStack();
+  if (!stack) return;
+  var t = toggle.getBoundingClientRect(), s = stack.getBoundingClientRect();
+  if (s.top <= t.bottom) return;
+  if (!filterToggleBridge) {
+    filterToggleBridge = document.createElement('div');
+    filterToggleBridge.id = 'filterToggleBridge';
+    filterToggleBridge.setAttribute('aria-hidden', 'true');
+    filterToggleBridge.addEventListener('mouseleave', removeFilterToggleBridge);
+    document.body.appendChild(filterToggleBridge);
+  }
+  var left = Math.min(t.left, s.left), right = Math.max(t.right, s.right);
+  filterToggleBridge.style.cssText = 'top:' + t.bottom + 'px; height:' + (s.top - t.bottom) + 'px; left:' + left + 'px; width:' + (right - left) + 'px';
+});
+document.addEventListener('mouseout', function(e) {
+  if (!filterToggleBridge || e.target === filterToggleBridge) return;
+  var from = e.target.closest && e.target.closest('#filterFieldToggleHolder, #filterFieldToggleInHeader');
+  if (from && !(e.relatedTarget && (from.contains(e.relatedTarget) || e.relatedTarget === filterToggleBridge))) removeFilterToggleBridge();
+});
+// The bar shows and hides by its holder's style and class, and goes with the header (html.headerlayout-none)
+waitForElm('#filterFieldsHolder').then(function(holder) {
+  new MutationObserver(placeFilterToggle).observe(holder, { attributes: true, attributeFilter: ['style', 'class'] });
+  new MutationObserver(placeFilterToggle).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+});
 function readyFilterToggle(toggle) {
   if (toggle.hasAttribute('tabindex')) return;
   toggle.setAttribute('tabindex', '0');
@@ -3359,6 +3441,70 @@ function addLoneFilterToggle() {
 }
 if (document.readyState === 'complete') addLoneFilterToggle();
 else window.addEventListener('load', addLoneFilterToggle);
+
+// A page's own Leaflet map (profile/trade/advantage, profile/trade/map and its state.html) takes the Earth map's stack of
+// controls in its upper right (.mapControlStack, base.css) in place of Leaflet's zoom buttons: zoom in and out, then a
+// close-X, shown while the stack is hovered, that closes the map view (options.view, else the map's parent). While the
+// search filters' bar is hidden, their section toggle and its menu go first in it (placeFilterToggle()), and the stack
+// shows only the toggle until it's hovered. The toggle's menu has "Open Map View" to bring a closed map back
+// (#filterFieldMenuPageMap, navigation.js).
+var pageMaps = [];
+function initMapControls(map, options) {
+  if (!map || typeof map.getContainer !== 'function' || map._mapControlStack) return null;
+  options = options || {};
+  var container = map.getContainer();
+  if (map.zoomControl) map.zoomControl.remove();
+  var stack = document.createElement('div');
+  stack.className = 'mapControlStack squareclass'; // squareclass: Leaflet's earlier dark squares (base.css). Remove it for circles.
+  stack.innerHTML = '<div class="mapControlZoom">' +
+      '<button type="button" class="mapControlZoomIn" title="Zoom in" aria-label="Zoom in">+</button>' +
+      '<button type="button" class="mapControlZoomOut" title="Zoom out" aria-label="Zoom out">&#x2212;</button>' +
+    '</div>' +
+    '<button type="button" class="mapControlClose" title="Close map view" aria-label="Close map view">' +
+      // Drawn, so its stroke can be bolder with .squareclass (base.css), which the close icon's font can't
+      '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" ' +
+      'stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>';
+  container.appendChild(stack);
+  map._mapControlStack = stack;
+  // Leaflet leaves clicks on it to the page (the toggle's menu listens on document) but doesn't take them as the map's
+  if (window.L && L.DomEvent) {
+    L.DomEvent.disableClickPropagation(stack);
+    L.DomEvent.disableScrollPropagation(stack);
+  }
+  var zoomIn = stack.querySelector('.mapControlZoomIn'), zoomOut = stack.querySelector('.mapControlZoomOut');
+  zoomIn.addEventListener('click', function() { map.zoomIn(); });
+  zoomOut.addEventListener('click', function() { map.zoomOut(); });
+  var syncZoom = function() {
+    zoomIn.disabled = map.getZoom() >= map.getMaxZoom();
+    zoomOut.disabled = map.getZoom() <= map.getMinZoom();
+  };
+  map.on('zoomend zoomlevelschange', syncZoom);
+  map.whenReady(syncZoom);
+  var entry = { map: map, view: options.view || container.parentElement, stack: stack };
+  stack.querySelector('.mapControlClose').addEventListener('click', function() { setPageMapClosed(true); });
+  pageMaps.push(entry);
+  pageMapStacks.push(stack);
+  placeFilterToggle();
+  return stack;
+}
+// The page's maps close (.mapViewClosed, base.css, and html.pageMapClosed) or open again, and the search filters'
+// toggle goes where it fits
+function setPageMapClosed(closed) {
+  pageMaps.forEach(function(entry) {
+    if (entry.view) entry.view.classList.toggle('mapViewClosed', closed);
+    if (!closed) entry.map.invalidateSize();
+  });
+  document.documentElement.classList.toggle('pageMapClosed', closed && pageMaps.length > 0);
+  var menu = document.getElementById('filterFieldMenu');
+  if (menu && closed) menu.style.display = 'none';
+  placeFilterToggle();
+}
+window.initMapControls = initMapControls;
+window.pageMapState = function() {
+  return { has: pageMaps.length > 0, closed: document.documentElement.classList.contains('pageMapClosed') };
+};
+window.togglePageMap = function() { setPageMapClosed(!window.pageMapState().closed); };
+waitForElm('#filterFieldToggleHolder').then(placeFilterToggle);
 
 // While geoview's countries, states or counties panel (#locationFilterHolder) shows, <html> has .locationFilterOpen,
 // and a fixed #fullscreen (.fullscreen-fixed) goes below the panel in the page instead of behind it
@@ -3501,31 +3647,17 @@ function placeEarthDisplay() {
       placeUnderMap();
       if (document.readyState !== 'complete') window.addEventListener('load', placeUnderMap);
       // The map's controls in its upper right stack top to bottom in tab order (base.css): the search filters' section
-      // toggle (#filterFieldToggleHolder) with its menu, the close-X, zoom in and out, then the scroll circle. The
-      // toggle and menu go back where they were while the map is closed (filterToggleHome).
+      // toggle (#filterFieldToggleHolder) with its menu while their bar is hidden (placeFilterToggle()), zoom in and
+      // out, the close-X, then the scroll circle.
       var stackEarthControls = function() {
         var stack = earthDisplay.querySelector('.earth-zoom-controls');
         var close = document.getElementById('earthClose');
         if (!stack || !close) return;
         var zoom = stack.querySelector('.earth-control-zoom');
-        if (close.nextElementSibling !== zoom) stack.insertBefore(close, zoom);
+        if (zoom && zoom.nextElementSibling !== close) zoom.after(close);
         var scroll = document.getElementById('earthScrollButton');
         if (scroll && scroll.parentElement !== stack) stack.appendChild(scroll);
-        var toggle = document.getElementById('filterFieldToggleHolder'), menu = document.getElementById('filterFieldMenu');
-        if (!toggle) return;
-        readyFilterToggle(toggle);
-        var shown = fullscreen.classList.contains('earthShown');
-        if (shown && toggle.parentElement !== stack) {
-          var next = toggle.nextSibling === filterCloseX ? filterCloseX.nextSibling : toggle.nextSibling;
-          filterToggleHome = { parent: toggle.parentElement, next: next, menuParent: menu && menu.parentElement, menuNext: menu && menu.nextSibling };
-          stack.insertBefore(toggle, stack.firstChild);
-          if (menu) stack.appendChild(menu);
-        } else if (!shown && filterToggleHome && toggle.parentElement === stack) {
-          var back = function(el, parent, next) { parent.insertBefore(el, next && next.parentNode === parent ? next : null); };
-          back(toggle, filterToggleHome.parent, filterToggleHome.next);
-          if (menu && filterToggleHome.menuParent) back(menu, filterToggleHome.menuParent, filterToggleHome.menuNext);
-        }
-        placeFilterCloseX();
+        placeFilterToggle();
       };
       restackEarthControls = stackEarthControls;
       waitForElm('#earthClose').then(stackEarthControls);
@@ -3709,8 +3841,9 @@ function showEarthClickNote(e) {
 // tab set (role="tablist") in the .mapoverlay content, other than #beanPanel's: the set shown last (data-shown-at,
 // page-tabs.js), else the first, keeping the selected tab. A set of page tabs closed by its × stays in the pill, as just
 // its expand icon (miniNavClosed(), html.mininavClosed). The expand icon, at the pill's left end, shows its first few tabs
-// (MININAV_TABS) when clicked, and hides them again; swiped right it shows all of them; swiped up or double-clicked it
-// brings the set back and the pill goes. Arrow keys on it do the same. A tab in the pill brings the set back on that tab.
+// (MININAV_TABS) at first. A click on its lower right half or a swipe right shows all of them, or hides them again; a
+// click on its upper left half or a swipe up brings the set back and the pill goes. Arrow keys on it do the same. A tab
+// in the pill brings the set back on that tab.
 // The pill starts with the current page's tab (pageTabName(), such as "Trade Flows"), which shows whenever #fullscreen
 // does, with or without the set's tabs. It's marked current while the page's own background shows, and a click on it
 // brings that back from another one: it closes the Earth map, and a page's background shown here from another page
@@ -3718,8 +3851,6 @@ function showEarthClickNote(e) {
 // fullscreen:current event.
 var MININAV_TABS = 4;
 var MININAV_SWIPE = 24; // px a swipe on the expand icon moves before it counts
-var MININAV_DOUBLE = 400; // ms between the clicks of a double-click on the expand icon
-var miniNavClickAt = 0; // When the expand icon was last clicked, kept as the pill redraws it
 var miniNavLevel = 'few'; // The pill's tabs: 'icon' (none), 'few' (MININAV_TABS) or 'all'
 var miniNavClosedSet = null; // A .mapoverlay set closed by its ×, which the pill still holds
 function miniNavClosed(overlay) {
@@ -3807,7 +3938,7 @@ function renderMiniNavPill() {
     home.textContent = current;
     home.title = atHome ? current + ': this page' : 'Back to ' + current;
     if (atHome) home.setAttribute('aria-current', 'page');
-    home.addEventListener('click', showPageBackground);
+    home.addEventListener('click', closePageTabs);
     pill.appendChild(home);
   }
   pill.classList.toggle('mininav-has-set', !!list);
@@ -3865,6 +3996,12 @@ function showPageBackground() {
   document.dispatchEvent(new CustomEvent('fullscreen:current'));
   setTimeout(renderMiniNavPill, 0);
 }
+// The current page's tab shows only while a page tab set (#infoTabs) is open over #fullscreen (html.pagetabsOpen,
+// base.css), and closes it as its × does (.pagetabs-close, page-tabs.js), back on the page's own background.
+function closePageTabs() {
+  Array.prototype.forEach.call(document.querySelectorAll('.pagetabs:not([hidden]) .pagetabs-close'), function(close) { close.click(); });
+  showPageBackground();
+}
 // The set back on this tab (a closed set opens on it), and the pill gone.
 function miniNavOpen(tab) {
   var overlay = tab && tab.closest('.mapoverlay');
@@ -3879,16 +4016,22 @@ function miniNavShow(level) {
   var expand = miniNavPill && miniNavPill.querySelector('.mininav-expand');
   if (expand) expand.focus({ preventScroll: true });
 }
-// The expand icon: a click shows a few tabs (or hides them), a swipe right shows all, a swipe left none, and a swipe up
-// or a double-click brings the set back on its selected tab.
+// The expand icon, a right angle with one arrow up and one right (its corner low and left so the whole shape is
+// centered), has a half for each: a click on its upper left half brings the set back on its selected tab, as a swipe
+// up does, and a click on its lower right half shows all the tabs (or hides them), as a swipe right does. A swipe
+// starting anywhere on it goes by its direction, not the half it starts on: up opens, right shows all, left none.
+var MININAV_EXPAND_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" ' +
+  'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5v12h12"/>' +
+  '<path d="M4.5 7.5l3-3 3 3"/><path d="M16.5 13.5l3 3-3 3"/></svg>';
 function miniNavExpand(tab, count) {
   var expand = document.createElement('button');
   expand.type = 'button';
   expand.className = 'mininav-expand';
-  expand.title = 'Click for a few tabs, swipe right for all, swipe up to open';
-  expand.setAttribute('aria-label', 'Tabs: click for a few, swipe right or arrow right for all, swipe up or arrow up to open');
+  expand.title = 'Upper left or swipe up to open | Lower right or swipe right for all tabs';
+  expand.setAttribute('aria-label', 'Tabs: arrow up to open, arrow right for all, arrow left for none');
   expand.setAttribute('aria-expanded', String(miniNavLevel !== 'icon'));
-  expand.innerHTML = '<i class="material-icons" aria-hidden="true">open_in_full</i>';
+  expand.innerHTML = '<span class="mininav-half mininav-half-up" aria-hidden="true"></span>' +
+    '<span class="mininav-half mininav-half-right" aria-hidden="true"></span>' + MININAV_EXPAND_ICON;
   var start = null, swiped = false;
   expand.addEventListener('pointerdown', function(e) {
     start = { x: e.clientX, y: e.clientY };
@@ -3907,10 +4050,13 @@ function miniNavExpand(tab, count) {
   expand.addEventListener('pointercancel', function() { start = null; });
   expand.addEventListener('click', function(e) {
     if (swiped) { swiped = false; return; }
-    var now = Date.now(), double = e.detail > 0 && now - miniNavClickAt < MININAV_DOUBLE;
-    miniNavClickAt = double ? 0 : now;
-    if (double) miniNavOpen(tab);
-    else miniNavShow(miniNavLevel === 'icon' && count ? 'few' : 'icon');
+    // The diagonal from its upper right corner to its lower left splits the halves. A click from the keyboard
+    // (Enter or Space, no pointer) is the lower right half's.
+    var r = expand.getBoundingClientRect();
+    var upper = e.detail > 0 && r.width && r.height &&
+      (e.clientX - r.left) / r.width + (e.clientY - r.top) / r.height < 1;
+    if (upper) miniNavOpen(tab);
+    else miniNavShow(miniNavLevel === 'icon' && count ? 'all' : 'icon');
   });
   expand.addEventListener('keydown', function(e) {
     var level = { ArrowRight: 'all', ArrowLeft: 'icon' }[e.key];
@@ -4013,7 +4159,8 @@ function showGlobalMap(globalMap) { // Used by community/index.html, green-sah
 // hash. Opened from the bean (project/care, project/goals), the panel is in the bean's layer (#beanLayer), over the page,
 // and on a page without the map its first change brings the Earth map into #fullscreen (showEarth()).
 // #beanPanel is after #mainEarthDisplay rather than inside it, since the controls in the map's lower right are placed from the bottom of #mainEarthDisplay.
-// While it's open over the page, <html> has .beanPanelOpen, so the talk circle (engine/js/talk-circle.js) moves up above it.
+// While it's open over the page, <html> has .beanPanelOpen, so the talk circle (engine/js/talk-circle.js) moves to its right
+// position, clear of it.
 var mainEarthFilters = null;
 function toggleBeanPanel(open) {
   var toggle = document.getElementById('earthControlsToggle');
@@ -4026,11 +4173,21 @@ function toggleBeanPanel(open) {
     return;
   }
   if (!mainEarthFilters || typeof mainEarthFilters.setMapPanelOpen !== 'function') return;
-  if (open && !document.getElementById('mainframe') && (mainEarthFilters.inPageCatch() || mainEarthFilters.place !== 'over')) {
+  // While the Earth map is closed (engine, after its close-X), the panel opens over the page in the bean's layer, as on a
+  // page without the map, and goes back over the map when opened with the map showing (its tune circle).
+  var filtersDiv = document.getElementById('beanPanel');
+  var mapDisplay = document.getElementById('mainEarthDisplay');
+  var mapShown = !!document.getElementById('mainframe') && !!mapDisplay && mapDisplay.style.display !== 'none' &&
+    mapDisplay.getClientRects().length > 0;
+  var panelHome = mapShown ? mapDisplay : document.getElementById('beanLayer');
+  if (open && panelHome && typeof mainEarthFilters.setMapContainer === 'function') {
+    mainEarthFilters.setMapContainer(panelHome);
+    if (filtersDiv && panelHome.id === 'beanLayer') filtersDiv.style.display = ''; // Hidden with the map (showEarthFilters())
+  }
+  if (open && !mapShown && (mainEarthFilters.inPageCatch() || mainEarthFilters.place !== 'over')) {
     mainEarthFilters.setMapPanelPlace('over'); // Before the map, in the lower left, rather than a page's #earthFilterCatch or under the map
   }
   mainEarthFilters.setMapPanelOpen(open);
-  var filtersDiv = document.getElementById('beanPanel');
   // Opened from the bean, the panel is over the map by the bean, already in view, so the page doesn't scroll.
   if (open && filtersDiv && filtersDiv.getClientRects().length && !filtersDiv.closest('#beanLayer')) {
     filtersDiv.scrollIntoView({behavior: 'smooth', block: 'nearest'});
@@ -4099,9 +4256,10 @@ function showEarthFilters(ready) {
       // (placeEarthDisplay()). Moved before EarthFilters.create(), which marks where "Under Map" puts it.
       var underMap = document.getElementById('earthUnderMap');
       if (underMap) underMap.appendChild(filtersDiv);
-      // Under the map, show and hide with it, since several places in navigation.js and nouislider.min.js hide the map
+      // Under the map, show and hide with it, since several places in navigation.js and nouislider.min.js hide the map.
+      // Not while it's in the bean's layer, over the page with the map closed (toggleBeanPanel()).
       var syncFiltersDisplay = function() {
-        filtersDiv.style.display = earthDisplay.style.display === 'none' ? 'none' : '';
+        filtersDiv.style.display = earthDisplay.style.display === 'none' && !filtersDiv.closest('#beanLayer') ? 'none' : '';
       };
       new MutationObserver(syncFiltersDisplay).observe(earthDisplay, {attributes: true, attributeFilter: ['style']});
       syncFiltersDisplay();

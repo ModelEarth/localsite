@@ -1224,11 +1224,31 @@ EarthFilters.prototype.setupMapPanel = function() {
     self.startMapPanelDrag(event);
   });
   if (typeof ResizeObserver === 'function') {
-    new ResizeObserver(function() {
+    this.mapResizeObserver = new ResizeObserver(function() {
       if (self.isOverMap()) {
         self.applyMapPanelBox();
       }
-    }).observe(mapContainer);
+    });
+    this.mapResizeObserver.observe(mapContainer);
+  }
+  this.applyMapPanelPlace();
+};
+
+// The panel goes over another container, with its clear button and menu: localsite's bean layer (#beanLayer) while the
+// Earth map is closed, and back over the map once it opens (toggleBeanPanel() in localsite.js)
+EarthFilters.prototype.setMapContainer = function(mapContainer) {
+  if (!mapContainer || mapContainer === this.mapContainer || !this.mapToggle) {
+    return;
+  }
+  this.mapContainer = mapContainer;
+  if (window.getComputedStyle(mapContainer).position === 'static') {
+    mapContainer.style.position = 'relative';
+  }
+  mapContainer.appendChild(this.mapToggle);
+  mapContainer.appendChild(this.mapMenuHolder);
+  if (this.mapResizeObserver) {
+    this.mapResizeObserver.disconnect();
+    this.mapResizeObserver.observe(mapContainer);
   }
   this.applyMapPanelPlace();
 };
