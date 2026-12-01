@@ -3864,6 +3864,14 @@ html:has(#rightIcons > #filterFieldToggleHolder:hover, #filterFieldToggleInHeade
     flex-direction: column;
     gap: 8px;
 }
+/* In a map filling #fullscreen (profile/footprint/, profile/trade/advantage/), the stack's 12px in from the top and right is
+   its own padding, so it meets the search filters' bar: the pointer goes from the bar's toggle straight onto the stack,
+   and its close-X stays shown on the way down. */
+#fullscreen .mapControlStack {
+    top: 0;
+    right: 0;
+    padding: 12px 12px 0 12px;
+}
 .mapControlStack .mapControlZoom {
     display: flex;
     flex-direction: column;
@@ -4176,6 +4184,11 @@ html.beanPanelOpen .mapoverlay:not(.pagetabs),
 html.pagetabsOpen .mapoverlay:not(.pagetabs) {
     display: none;
 }
+/* The space kept clear below a panel over #fullscreen, for the icons along its lower edge (the bean, the mini nav pill
+   and the voice widget's controls): page tabs (#infoTabs, js/page-tabs.js) and project/goals' panels end above it. */
+.bottom-clear {
+    --bottom-clear: 88px;
+}
 /* Beside the bean, the pill is shaded as the bean is (#beanToggle): a see-through gray, lighter over a light page. */
 #beanLayer > #mininavpill {
     pointer-events: auto;
@@ -4419,10 +4432,10 @@ html:not(.pagetabsOpen) #mininavpill:not(:has(> :not(.mininav-current))),
 }
 /* With the talk circle's icon in the lower left (engine/js/talk-circle.js), the bean and the pill move right of it. */
 #fullscreen:has(> .talk-circle-dock[data-pos="lower-left"]:not([hidden])) > #beanLayer > #beanToggle {
-    left: 72px;
+    left: 64px;
 }
 #fullscreen:has(> .talk-circle-dock[data-pos="lower-left"]:not([hidden])) > #beanLayer > #mininavpill {
-    left: 122px;
+    left: 114px;
 }
 #beanToggle {
     pointer-events: auto;

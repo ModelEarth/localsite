@@ -3845,6 +3845,11 @@ if (typeof $ !== 'undefined') {
                 goHash({"geoview":""});
             }
         } else {
+            // The Earth map goes in #fullscreen, which "Close Map View" may have closed with the page's map (profile/footprint/)
+            const fullscreen = document.getElementById("fullscreen");
+            if (fullscreen && fullscreen.closest(".mapViewClosed") && typeof window.togglePageMap === "function" && window.pageMapState().closed) {
+                window.togglePageMap();
+            }
             if (typeof window.openEarthMapView === "function") {
                 window.openEarthMapView();
             } else if (typeof showEarth === "function") {

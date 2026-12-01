@@ -3867,11 +3867,15 @@ function loadPageTabs() {
     waitForVariable('PageTabs', function() { resolve(window.PageTabs); });
   });
 }
+// Minimizing content with tabs the pill shows puts them in the pill in place of a closed set's. Content whose tabs stay
+// out of the pill (data-mininav="off") leaves the closed set there, so the pill keeps showing.
 function setMapOverlayHidden(hidden) {
   if (hidden && !document.querySelector('.mapoverlay:not([hidden])')) return;
   if (hidden) {
-    miniNavClosed(null);
-    miniNavLevel = 'few';
+    if (overlayTabList()) {
+      miniNavClosed(null);
+      miniNavLevel = 'few';
+    }
     renderMiniNavPill();
   }
   document.documentElement.classList.toggle('mapoverlayHidden', hidden);
@@ -3900,10 +3904,15 @@ function miniNavLabel(tab) {
     .map(function(n) { return n.textContent; }).join('').trim();
   return own || tab.textContent.trim();
 }
+// The tabs the mini nav pill shows: of the set closed last, else of the .mapoverlay shown last, except one marked
+// data-mininav="off", whose page brings its tabs back another way (project/goals: an icon in the upper left).
 function miniNavTabList() {
   if (miniNavClosedSet && miniNavClosedSet.isConnected) return miniNavClosedSet.querySelector('[role="tablist"]');
+  return overlayTabList();
+}
+function overlayTabList() {
   var shownAt = function(list) { return Number(list.closest('.mapoverlay').dataset.shownAt) || 0; };
-  return Array.prototype.filter.call(document.querySelectorAll('.mapoverlay:not([hidden]) [role="tablist"]'), function(l) { return !l.closest('#beanPanel'); })
+  return Array.prototype.filter.call(document.querySelectorAll('.mapoverlay:not([hidden]) [role="tablist"]'), function(l) { return !l.closest('#beanPanel, [data-mininav="off"]'); })
     .sort(function(a, b) { return shownAt(b) - shownAt(a); })[0];
 }
 function renderMiniNavPill() {

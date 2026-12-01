@@ -15,7 +15,7 @@
 // when the key leaves the hash.
 //
 // While a set is open, not minimized and not stepping aside for the lower-left panel, <html> has .pagetabsOpen, and PageTabs.side() is the clear space to its right,
-// where the talk circle (engine/js/talk-circle.js) moves.
+// where the talk circle (engine/js/talk-circle.js) moves. PageTabs.box() is where a set goes, open or not.
 (function () {
   "use strict";
   if (window.PageTabs) return;
@@ -28,7 +28,12 @@
     document.head.append(link);
   }
   const GAP = 16; // Around a set, inside #fullscreen
-  const BOTTOM = 88; // Kept clear at #fullscreen's bottom, for the voice widget's controls and the map's
+  // Kept clear at #fullscreen's bottom, for the icons along it: .bottom-clear's --bottom-clear (css/base.css), which
+  // a set has, so it ends where other pages' panels do.
+  const bottomClear = () => {
+    const probe = document.querySelector(".pagetabs.bottom-clear") || document.documentElement;
+    return parseFloat(getComputedStyle(probe).getPropertyValue("--bottom-clear")) || 88;
+  };
   const NARROW = window.matchMedia("(max-width: 900px)");
   const sets = new Map();
   let shownAt = 0;
@@ -70,18 +75,25 @@
     const top = Math.max(r.top, fs && getComputedStyle(fs).position === "fixed" ? header : r.top, 0);
     return { top, bottom: Math.min(r.bottom, innerHeight), left: Math.max(r.left, 0), right: Math.min(r.right, innerWidth) };
   }
-  // A set's box: the left 2/3 of the frame, or all of it on narrow windows, less GAP and the BOTTOM strip.
+  // A set's box: the left 2/3 of the frame, or all of it on narrow windows, less GAP and the strip kept clear below.
   function box() {
     const f = frame();
     const w = f.right - f.left - 2 * GAP;
     const width = NARROW.matches ? w : Math.round((f.right - f.left) * 2 / 3 - 1.5 * GAP);
-    return { top: f.top + GAP, left: f.left + GAP, width, height: Math.max(0, f.bottom - BOTTOM - f.top - GAP) };
+    return { top: f.top + GAP, left: f.left + GAP, width, height: Math.max(0, f.bottom - bottomClear() - f.top - GAP) };
   }
   // The space right of an open set, for the talk circle. None on narrow windows, where the set is as wide as the frame.
   function side() {
     const f = frame(), b = box();
     const left = b.left + b.width + GAP;
-    return { top: f.top + GAP, left, width: Math.max(0, f.right - GAP - left), height: Math.max(0, f.bottom - BOTTOM - f.top - GAP) };
+    return { top: f.top + GAP, left, width: Math.max(0, f.right - GAP - left), height: Math.max(0, f.bottom - bottomClear() - f.top - GAP) };
+  }
+  // Scrolled down, #fullscreen's top (and so a set's) is behind the fixed header: back to the page's top, where it shows.
+  function scrollToFrame() {
+    const fs = document.getElementById("fullscreen");
+    if (!fs || getComputedStyle(fs).position === "fixed") return;
+    const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) || window.topNavOffset || 0;
+    if (fs.getBoundingClientRect().top < header) window.scrollTo({ top: 0, behavior: "smooth" });
   }
   let placing = 0;
   function place() {
@@ -123,7 +135,7 @@
       html: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>' });
     const bar = el("nav", { class: "pagetabs-bar" }, list, el("div", { class: "pagetabs-ctrls" }, close));
     const body = el("div", { class: "pagetabs-body" });
-    const root = el("div", { class: "pagetabs mapoverlay", id, hidden: true }, bar, body);
+    const root = el("div", { class: "pagetabs mapoverlay bottom-clear", id, hidden: true }, bar, body);
     const tabs = new Map();
     for (const t of opts.tabs) {
       const button = el("button", { type: "button", role: "tab", id: `${id}-tab-${t.name}`, "aria-controls": `${id}-${t.name}`, "aria-selected": "false", "data-tab": t.name, text: t.label });
@@ -188,7 +200,7 @@
         if (html.classList.contains("mininavClosed")) window.miniNavClosed?.(null);
         root.dataset.shownAt = String(++shownAt);
         if (minimized()) window.setMapOverlayHidden?.(false);
-        if (!wasOpen) closePanel();
+        if (!wasOpen) { closePanel(); scrollToFrame(); }
         setHash(t.name);
         if (changed && wasOpen) t.panel.scrollTop = 0;
         if (changed || !wasOpen) opts.onChange?.(t.name, set);
@@ -232,5 +244,5 @@
     return set;
   }
 
-  window.PageTabs = { create, get: (id) => sets.get(id), side, place, isOpen: () => openSets().length > 0 && !minimized() && !aside() };
+  window.PageTabs = { create, get: (id) => sets.get(id), box, side, place, isOpen: () => openSets().length > 0 && !minimized() && !aside() };
 })();
