@@ -440,3 +440,11 @@ body.dark:has(#slider-on-map) #upIconTray #headerIcons .playPauseButton:focus {
 #slider-full.slider-full-one-day #slider-full-track::before,
 #slider-full.slider-full-one-day #slider-full-track::after { display: none; }
 /* /Full 3-day slider */
+/* The play button over a time slider's handle (addHandlePlayButton() in nouislider.min.js), shown while the handle is hovered.
+   Clicks go through it to the handle, which still drags. */
+.noUi-handle .handle-play { display: none; position: absolute; left: 50%; top: 50%; z-index: 5; width: 22px; height: 22px; margin: -11px 0 0 -11px; padding: 0;
+  align-items: center; justify-content: center; border: 0; border-radius: 50%; background: #fff; color: #111; box-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none; }
+.noUi-handle:hover .handle-play, .noUi-handle .handle-play:focus-visible { display: flex; }
+.noUi-state-drag .noUi-handle .handle-play { display: none; }
+.noUi-handle .handle-play svg { width: 10px; height: 10px; fill: currentColor; }
+.noUi-handle:hover .noUi-touch-area { cursor: pointer; }

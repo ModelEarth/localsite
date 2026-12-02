@@ -3580,7 +3580,7 @@ function addFullscreenTalk(fullscreen, yaml, icon) {
 }
 // A page's own #fullscreen gets the talk circle when it asks with data-talk, naming its questions' .yaml file beside the
 // page, or engine/talk-circle.yaml's when empty: <div id="fullscreen" data-talk="talk-circle.yaml"> (profile/footprint/).
-// With data-talk-icon too, it starts as a small talk icon that opens it, in the corner named (upper-left, lower-left or
+// With data-talk-icon too, it starts as a small talk icon that opens it, in the corner named (upper-left, upper-right, lower-left or
 // lower-right), else in the lower right before the voice widget's settings gear: <div id="fullscreen" data-talk
 // data-talk-icon="lower-right"> (profile/trade/advantage/). TALK_ALL_PAGES gives every page's #fullscreen the circle, with
 // engine/talk-circle.yaml's questions unless it names its own, starting as the icon in the lower right on pages that
@@ -3684,7 +3684,7 @@ function placeEarthDisplay() {
 // In #fullscreen, the lower left of the map has a dark bar (#earthControlsBar) holding a tune circle
 // (#earthControlsToggle) and the date (#slider-toggle-wrap, nouislider.min.js) to its right, moved in once it's
 // created. The tune circle opens and closes the lower-left panel, #beanPanel (toggleBeanPanel() below). While it's
-// open, <html> has .earthControlsOpen, which a page can style by. A page's #earthFilterCatch holds the panel (earth-filters.js). The panel's own
+// open, <html> has .earthControlsOpen, which a page can style by. The panel's own
 // toggle over nullschool's "earth" button (.ef-map-toggle, earth-filters.js) is hidden here (base.css).
 // A click on the date shows its picker in its place, in the wrap (.earthDateOpen on the bar and on <html>, which a page
 // can use to raise #fullscreen above its content, as project/goals does).
@@ -4193,8 +4193,8 @@ function toggleBeanPanel(open) {
     mainEarthFilters.setMapContainer(panelHome);
     if (filtersDiv && panelHome.id === 'beanLayer') filtersDiv.style.display = ''; // Hidden with the map (showEarthFilters())
   }
-  if (open && !mapShown && (mainEarthFilters.inPageCatch() || mainEarthFilters.place !== 'over')) {
-    mainEarthFilters.setMapPanelPlace('over'); // Before the map, in the lower left, rather than a page's #earthFilterCatch or under the map
+  if (open && !mapShown && mainEarthFilters.place !== 'over') {
+    mainEarthFilters.setMapPanelPlace('over'); // Before the map, in the lower left, rather than under the map
   }
   mainEarthFilters.setMapPanelOpen(open);
   // Opened from the bean, the panel is over the map by the bean, already in view, so the page doesn't scroll.

@@ -4430,11 +4430,12 @@ html:not(.pagetabsOpen) #mininavpill:not(:has(> :not(.mininav-current))),
 #fullscreen > #beanLayer {
     position: absolute;
 }
-/* With the talk circle's icon in the lower left (engine/js/talk-circle.js), the bean and the pill move right of it. */
-#fullscreen:has(> .talk-circle-dock[data-pos="lower-left"]:not([hidden])) > #beanLayer > #beanToggle {
+/* With the talk circle's icon in the lower left (engine/js/talk-circle.js), the bean and the pill move right of it,
+   whether #beanLayer is in #fullscreen or outside it (project/goals, in #main-content). */
+body:has(#fullscreen > .talk-circle-dock[data-pos="lower-left"]:not([hidden])) #beanLayer > #beanToggle {
     left: 64px;
 }
-#fullscreen:has(> .talk-circle-dock[data-pos="lower-left"]:not([hidden])) > #beanLayer > #mininavpill {
+body:has(#fullscreen > .talk-circle-dock[data-pos="lower-left"]:not([hidden])) #beanLayer > #mininavpill {
     left: 114px;
 }
 #beanToggle {

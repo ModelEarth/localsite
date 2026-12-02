@@ -76,11 +76,23 @@
     return { top, bottom: Math.min(r.bottom, innerHeight), left: Math.max(r.left, 0), right: Math.min(r.right, innerWidth) };
   }
   // A set's box: the left 2/3 of the frame, or all of it on narrow windows, less GAP and the strip kept clear below.
+  // Its left side starts GAP right of what's marked .pagetabs-clear-left at the frame's left (the talk circle's agent
+  // circles), keeping its right side where it is.
   function box() {
     const f = frame();
     const w = f.right - f.left - 2 * GAP;
     const width = NARROW.matches ? w : Math.round((f.right - f.left) * 2 / 3 - 1.5 * GAP);
-    return { top: f.top + GAP, left: f.left + GAP, width, height: Math.max(0, f.bottom - bottomClear() - f.top - GAP) };
+    const left = Math.max(f.left, clearLeft(f)) + GAP;
+    return { top: f.top + GAP, left, width: Math.max(0, f.left + GAP + width - left), height: Math.max(0, f.bottom - bottomClear() - f.top - GAP) };
+  }
+  function clearLeft(f) {
+    let x = f.left;
+    for (const e of document.querySelectorAll(".pagetabs-clear-left")) {
+      if (e.hidden) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width && r.height && r.left < f.left + GAP * 2) x = Math.max(x, r.right);
+    }
+    return x;
   }
   // The space right of an open set, for the talk circle. None on narrow windows, where the set is as wide as the frame.
   function side() {
@@ -244,5 +256,5 @@
     return set;
   }
 
-  window.PageTabs = { create, get: (id) => sets.get(id), box, side, place, isOpen: () => openSets().length > 0 && !minimized() && !aside() };
+  window.PageTabs = { create, get: (id) => sets.get(id), frame, box, side, place, isOpen: () => openSets().length > 0 && !minimized() && !aside() };
 })();

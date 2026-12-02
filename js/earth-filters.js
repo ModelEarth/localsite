@@ -400,7 +400,7 @@ function EarthFilters(container, options) {
 }
 
 // Over the map, the panel is dark (ef-dark, earth-filters.css) whatever the site's mode, or light (ef-light) with its
-// light mode button. Under the map or in a page's #earthFilterCatch, it follows the site's mode and the button is hidden.
+// light mode button. Under the map, it follows the site's mode and the button is hidden.
 // The three-dot menu held over the map (mapMenuHolder) is always over it.
 EarthFilters.prototype.applyTheme = function() {
   var lightMode = this.lightMode;
@@ -489,7 +489,6 @@ EarthFilters.prototype.render = function() {
             '<button type="button" role="menuitem" data-action="toggle-panel" data-field="panel-toggle"><span data-field="panel-icon"></span><span data-field="panel-label"></span></button>' +
             '<button type="button" role="menuitem" data-action="toggle-condensed" data-field="condense-toggle"><span data-field="condense-icon"></span><span data-field="condense-label"></span></button>' +
             '<button type="button" role="menuitem" data-action="toggle-place" data-field="place-toggle"><span data-field="place-icon"></span><span data-field="place-label"></span></button>' +
-            '<button type="button" role="menuitem" data-action="to-catch" data-field="catch-toggle" title="Move the filters back into the page" hidden>' + earthFiltersIcons.moveOver + '<span>In Page</span></button>' +
             '<button type="button" role="menuitem" data-action="reset-panel" title="Show the filters over the lower left corner of the map, at their default size">' + earthFiltersIcons.reset + '<span>Default Layout</span></button>' +
             '<a role="menuitem" data-field="new-window-link" target="_blank" rel="noopener" title="Open this view on earth.nullschool.net in a new window">' + earthFiltersIcons.openInNew + '<span>New Window</span></a>' +
           '</div>' +
@@ -832,14 +831,7 @@ EarthFilters.prototype.handleAction = function(action, button) {
     case 'toggle-place':
       this.isOpen = true; // Shows the filters in their new place, also when the menu opened from the clear button
       writeEarthFiltersStorage(this.storageKeys.open, 'true');
-      var place = this.inPageCatch() || this.place === 'over' ? 'under' : 'over'; // From the page's #earthFilterCatch, under the map
-      this.setMapPanelPlace(place);
-      break;
-    case 'to-catch':
-      this.isOpen = true;
-      writeEarthFiltersStorage(this.storageKeys.open, 'true');
-      this.useCatch = true;
-      this.applyMapPanelPlace();
+      this.setMapPanelPlace(this.place === 'over' ? 'under' : 'over');
       break;
     case 'show-overlay':
       this.setMode(button.getAttribute('data-mode'));
@@ -1133,13 +1125,12 @@ EarthFilters.prototype.updatePanelMenu = function() {
   menu.querySelector('[data-field="condense-label"]').textContent = isCondensed ? 'Expand' : 'Condense';
   menu.querySelector('[data-field="condense-toggle"]').title = isCondensed ? 'Show all the choices in each row' : 'Show only the highlighted choice in each row';
   menu.querySelector('[data-field="condense-icon"]').innerHTML = isCondensed ? earthFiltersIcons.expand : earthFiltersIcons.condense;
-  // Under the map from over it or from the page's #earthFilterCatch, otherwise over the map. In Page goes back to the catch.
-  var toUnder = this.place === 'over' || this.inPageCatch();
+  // Under the map from over it, otherwise over the map.
+  var toUnder = this.place === 'over';
   var placeToggle = menu.querySelector('[data-field="place-toggle"]');
   placeToggle.querySelector('[data-field="place-icon"]').innerHTML = toUnder ? earthFiltersIcons.moveUnder : earthFiltersIcons.moveOver;
   placeToggle.querySelector('[data-field="place-label"]').textContent = toUnder ? 'Under Map' : 'Over Map';
   placeToggle.title = toUnder ? 'Move the filters under the map' : 'Move the filters over the map, where they can be dragged and resized from the corners and edges';
-  menu.querySelector('[data-field="catch-toggle"]').hidden = !getEarthFiltersCatch() || this.inPageCatch();
 };
 
 // With options.mapContainer, the filters show over the map's lower left corner, or under the map, and a clear button over nullschool's
@@ -1312,7 +1303,6 @@ EarthFilters.prototype.widenMapPanelBox = function() {
 };
 
 EarthFilters.prototype.setMapPanelPlace = function(place) {
-  this.useCatch = false; // Out of the page's #earthFilterCatch until In Page
   this.place = place === 'over' ? 'over' : 'under';
   writeEarthFiltersStorage(this.storageKeys.place, this.place);
   this.applyMapPanelPlace();
@@ -1321,7 +1311,6 @@ EarthFilters.prototype.setMapPanelPlace = function(place) {
 
 // Default Layout clears the saved place, position, size and visibility, and shows the filters over the map's lower left corner
 EarthFilters.prototype.resetMapPanel = function() {
-  this.useCatch = false;
   this.place = 'over';
   this.box = null;
   this.isOpen = true;
@@ -1331,18 +1320,7 @@ EarthFilters.prototype.resetMapPanel = function() {
   this.applyMapPanelPlace();
 };
 
-// A page can hold the panel in its own place, a #earthFilterCatch element (as project/goals does, after its tabs).
-// The panel starts there on each page load and shows as it does under the map. The three-dot menu's Under Map and
-// Over Map move it out (useCatch false), and In Page brings it back.
-function getEarthFiltersCatch() {
-  return document.getElementById('earthFilterCatch');
-}
-
-EarthFilters.prototype.inPageCatch = function() {
-  return !!getEarthFiltersCatch() && this.useCatch !== false;
-};
-
-// Over the map now, where it's dragged and resized (ef-over), not under it or in a page's #earthFilterCatch
+// Over the map now, where it's dragged and resized (ef-over), not under it
 EarthFilters.prototype.isOverMap = function() {
   return this.container.classList.contains('ef-over');
 };
@@ -1350,19 +1328,14 @@ EarthFilters.prototype.isOverMap = function() {
 EarthFilters.prototype.applyMapPanelPlace = function() {
   this.sendMapPanelBack();
   var container = this.container;
-  var pageCatch = this.inPageCatch() ? getEarthFiltersCatch() : null;
-  var isOver = this.place === 'over' && !pageCatch;
-  if (pageCatch) {
-    if (container.parentNode !== pageCatch) {
-      pageCatch.appendChild(container);
-    }
-  } else if (isOver && container.parentNode !== this.mapContainer) {
+  var isOver = this.place === 'over';
+  if (isOver && container.parentNode !== this.mapContainer) {
     this.mapContainer.appendChild(container);
   } else if (!isOver && this.underMarker.nextSibling !== container) {
     this.underMarker.parentNode.insertBefore(container, this.underMarker.nextSibling);
   }
   container.classList.toggle('ef-over', isOver);
-  container.classList.toggle('ef-under', !isOver && !pageCatch);
+  container.classList.toggle('ef-under', !isOver);
   container.classList.toggle('ef-closed', !this.isOpen);
   container.classList.toggle('ef-condensed', this.isCondensed()); // It depends on ef-under
   this.applyTheme(); // Dark by default only over the map
