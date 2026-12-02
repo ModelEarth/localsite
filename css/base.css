@@ -2773,6 +2773,11 @@ html.filterBarHidden #goatIcons .earth:has(> .showSearch) {
 #headerLogoholder {
   margin-left: 35px;
 }
+@media (max-width: 999.98px) { /* #showSideFromHeader is hidden when narrow */
+  #headerLogoholder {
+    margin-left: 22px;
+  }
+}
 @media (max-width: 600px) {
   .upperIcons {
     margin-right: 8px;
@@ -5039,13 +5044,14 @@ html:has(#fullscreen > #mainEarthDisplay:not([style*="display: none"]) #earthCon
         padding: 12px;
         margin-bottom: 0px;
     }
-    
-    /* Keep showSideFromHeader visible on narrow screens */
-    #showSideFromHeader {
-        display: inline-block;
-    }
 }
-@media (min-width: 601px) {
+/* Hide the header's side nav icon when narrow. !important overrides its inline display and jQuery .show() */
+@media (max-width: 999.98px) {
+  #showSideFromHeader {
+    display: none !important;
+  }
+}
+@media (min-width: 1000px) {
   #showSideFromHeader {
     padding-top: 20px;
   }
