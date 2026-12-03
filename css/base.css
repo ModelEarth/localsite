@@ -5517,6 +5517,7 @@ html.filtersOverFullscreen #mapFilters #showSideFromBar {
 }
 #showSideTabsInBar {
   width: 42px;
+  cursor: pointer;
 }
 #filterFieldToggleHolder i,
 #filterFieldCloseX i,

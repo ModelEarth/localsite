@@ -8601,6 +8601,14 @@ function applyNavigation() { // Waits for localsite.js 'localStart' variable so 
         param.headerLogoSmall = "<img src='https://neighborhood.org/community/img/logo/orgs/democracy-lab-2.png' style='width:120px;margin:4px 8px 0 0'>";
         //param.headerLogoNoText = "<a href='https://democracylab2.org'><img src='https://neighborhood.org/community/img/logo/orgs/democracy-lab-2.png' style='width:50px;padding-top:0px;margin-top:-1px'></a>";
         showClassInline(".dlab");
+    } else if (modelsite == "tools" && !Array.isArray(param.titleArray) && !param.headerLogo) {
+        showLeftIcon = true;
+        $(".siteTitleShort").text("StudioSquare");
+        param.titleArray = ["Studio","Square"];
+        localsiteTitle = "StudioSquare";
+        param.headerLogoSmall = "<img src='" + localsitePath("img/logo/modelearth/model-earth.png") + "' style='width:34px; margin-right:2px' class='logoTopPadding'>";
+        showClassInline(".earth");
+        earthFooter = true;
     } else if (!Array.isArray(param.titleArray) && !param.headerLogo) {
     //} else if (location.host.indexOf('model.earth') >= 0) {
         showLeftIcon = true;
