@@ -8442,6 +8442,10 @@ function applyNavigation() { // Waits for localsite.js 'localStart' variable so 
                 if (!getPagesite()) Cookies.set('modelsite', matchedId);
                 setModelsite(matchedId);
             }
+            // With no modelsite cookie, branding uses the resolved site (e.g. config.yaml's default), as Settings > Model Site shows.
+            if (!modelsite && matchedId) {
+                modelsite = matchedId;
+            }
             resolvedSite = matchedSite;
             console.log('domain_contains filter from support/site/config.yaml  - ' + (matchedSite && matchedSite.domain_contains || 'none'));
             console.log('domain_contains - ' + location.host + (matchMethod === 'default'
@@ -8521,7 +8525,7 @@ function applyNavigation() { // Waits for localsite.js 'localStart' variable so 
 
     // Skips pages with custom site titles in param.titleArray
     } else if ((modelsite=="model.georgia" && location.host.indexOf('localhost') >= 0 && !Array.isArray(param.titleArray)) || (defaultState == "GA" && !Array.isArray(param.titleArray) && location.host.indexOf('localhost') >= 0 && navigator && navigator.brave)   || param.startTitle == "Georgia.org" || location.host.indexOf("georgia") >= 0 || location.host.indexOf("locations.pages.dev") >= 0) {
-        if (!modelsite) {
+        if (!getModelsite()) { // No cookie or page-only site. modelsite may hold config.yaml's default.
             modelsite = "model.georgia";
         }
 

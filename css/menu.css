@@ -1138,6 +1138,7 @@ ul.nav li.dropdown:focus-within .dropdown-menu {
 .rightTopMenuInner { /* lives outside .moduleJS when full header displayed */
     min-width: 110px;
     font-family: 'Open Sans', 'Helvetica Neue', HelveticaNeue, calibri, arial, sans-serif;
+    font-size: 16px; /* So a page's body font-size (e.g. inspire's 13.5px) doesn't shrink the menu */
     padding-left: 8px;
     max-width: 165px;
 }
