@@ -1179,6 +1179,8 @@ document.addEventListener('mousedown', function(e) {
           <div id="geomapHolder">
             <div class="hideAdvanced close-X hideinpop">&#10005;</div>
             <div class="geomapTopRight">
+              <!-- Shows while the timeline colors the map, see updateTimelineMap() in earthscape.js -->
+              <label id="geomapChangeToggle" class="multipleToggle" style="display:none" title="Color the map by the change from the first year to the last year of the timeline"><input type="checkbox" id="geomapChange"> Most Change</label>
               <!-- One shows at a time, for the map's view (navigation.js). Unchecked: map and row clicks select one location; table checkboxes add more. -->
               <div class="multipleToggles local" style="display:none">
                 <label class="multipleToggle" data-kind="states"><input type="checkbox" id="multipleStates"> Multiple States</label>

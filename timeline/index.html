@@ -32,18 +32,25 @@ function getStoredWhichPerOption() {
     } catch (e) { /* ignore */ }
     return null;
 }
-// Per Capita is the default. Reports that can't be divided by population (PER_CAPITA_UNAVAILABLE_GOALS) show Totals,
-// and the next report goes back to the visitor's choice, or Per Capita.
-// Population per person is a flat line, though Per Capita can still be clicked there. Health hides these options.
+// Per Capita is the default. Reports that can't be divided by population (PER_CAPITA_UNAVAILABLE_GOALS) and datasets that
+// are already percentages (isPercentageDataset() in earthscape.js) start on Totals, and the next report goes back to the
+// visitor's choice, or Per Capita. Population per person is a flat line. Per Capita can still be clicked for these,
+// and stays until another dataset is chosen. Health hides these options.
 const PER_CAPITA_UNAVAILABLE_GOALS = ['population', 'health'];
-function applyStoredWhichPerOption() {
-    try {
-        const hash = getHash();
-        if (PER_CAPITA_UNAVAILABLE_GOALS.includes(hash.goal)) return;
-        const choice = getStoredWhichPerOption() || 'percapita';
-        const radio = document.querySelector(`input[name="whichPer"][value="${choice}"]`);
-        if (radio && !radio.checked) radio.checked = true;
-    } catch (e) { /* ignore */ }
+function startsOnTotals() {
+    const select = document.getElementById('chartVariable');
+    return PER_CAPITA_UNAVAILABLE_GOALS.includes(getHash().goal) || select?.selectedOptions[0]?.dataset.percentage === 'true';
+}
+// Sets Per Capita or Totals once for each dataset, so a choice made since then isn't undone by a redraw or hash change
+let whichPerAppliedFor = null;
+function applyWhichPerDefault() {
+    const totals = startsOnTotals();
+    const dataset = (getHash().goal || '') + '|' + (document.getElementById('chartVariable')?.value || '') + '|' + totals;
+    const choice = totals ? 'totals' : (getStoredWhichPerOption() || 'percapita');
+    const radio = document.querySelector(`input[name="whichPer"][value="${choice}"]`);
+    if (!radio || dataset === whichPerAppliedFor) return;
+    whichPerAppliedFor = dataset;
+    radio.checked = true;
 }
 
 function applyPerCapitaGoalSettings() {
@@ -56,15 +63,7 @@ function applyPerCapitaGoalSettings() {
             perCapitaOptions.style.display = 'block';
         }
     }
-    if (PER_CAPITA_UNAVAILABLE_GOALS.includes(hash.goal)) {
-        // Not saved as the visitor's choice, so the next report returns to it
-        const totalsRadio = document.querySelector('input[name="whichPer"][value="totals"]');
-        if (totalsRadio && !totalsRadio.checked) {
-            totalsRadio.checked = true;
-        }
-    } else {
-        applyStoredWhichPerOption();
-    }
+    applyWhichPerDefault();
 }
 
 /* Also update home/index.html */
@@ -93,11 +92,14 @@ document.addEventListener('hashChangeEvent', function (elem) {
         updateDcidSelectFromSheet(hash.scope); // In localsite/js/earthscape.js
     } else if (stateChanged && String(hash.scope).toLowerCase() === 'county') {
         refreshTimeline();
+    } else {
+        updateDcidFromHash(); // A features.dcid set in the URL. In localsite/js/earthscape.js
     }
     if (typeof updateScopeNav === 'function' && String(hash.scope).toLowerCase() !== document.getElementById('scope-nav')?.dataset.scope) {
         updateScopeNav();
     }
     updateStateMenuVisibility();
+    updateTimelineMap(); // Adds or removes the #geomap colors when the scope or geoview changes. In localsite/js/earthscape.js
 }, false);
 document.addEventListener('DOMContentLoaded', () => {
     let hash = getHash();
@@ -131,14 +133,35 @@ document.addEventListener('DOMContentLoaded', () => {
             }
     document.querySelectorAll('input[name="whichPer"]').forEach((radio) => {
         radio.addEventListener('change', () => {
-            // A choice made on Population isn't saved, so other reports keep the visitor's usual choice
-            if (!PER_CAPITA_UNAVAILABLE_GOALS.includes(getHash().goal)) {
+            // A choice made on Population or a percentage isn't saved, so other reports keep the visitor's usual choice
+            if (!startsOnTotals()) {
                 try { localStorage.setItem(WHICH_PER_STORAGE_KEY, radio.value); } catch (e) { /* ignore */ }
             }
             refreshTimeline(); // This will re-fetch emissions and population and update the chart
         });
     });
 });
+
+// Once the timeline has data, sends the geoview for its scope, which opens the location filter's map above the timeline.
+// earthscape.js calls this after drawing the charts, so nothing is sent when the data doesn't load.
+// Sent once for each scope and goal, so the map stays closed after its close X, or on another view chosen from the top navigation.
+const TIMELINE_GEOVIEWS = { country: 'countries', state: 'us', county: 'state' };
+let geoviewSentFor = null;
+window.onTimelineData = function(scope, hasData) {
+    const hash = getHash(); // Sends geoview=us as country
+    const geoview = TIMELINE_GEOVIEWS[scope];
+    if (!hasData || !geoview || typeof goHashNoHistory !== 'function') return;
+    if (scope !== String(hash.scope || 'country').toLowerCase()) return; // The hash has since changed
+    const view = scope + '|' + (hash.goal || '');
+    if (view === geoviewSentFor) return;
+    if (hash.geoview && !['countries', 'country', 'state', 'county'].includes(hash.geoview)) return; // Another display, such as geoview=earth
+    const state = String(hash.state || '').split(',')[0].toUpperCase();
+    if (scope === 'county' && (!state || ['DC', 'PR'].includes(state))) return; // No county shapes
+    geoviewSentFor = view;
+    if (hash.geoview === (geoview === 'us' ? 'country' : geoview)) return;
+    // Triggers hashChangeEvent for the navigation. Replaces the URL, so the Back button doesn't return to it without the geoview.
+    goHashNoHistory({ geoview: geoview });
+};
 
 function updateStateMenuVisibility() {
   const hash = getHash();
@@ -479,7 +502,7 @@ body.timeline-loading .timeline-load-status .load-datacommons {
           link.className = 'timeline-link';
           link.onclick = function(e) {
             e.preventDefault();
-            goHash({ scope: item.scope });
+            goTimelineScope(item.scope); // In localsite/js/earthscape.js
           };
           container.appendChild(link);
         }
@@ -505,7 +528,7 @@ body.timeline-loading .timeline-load-status .load-datacommons {
         zipLink.className = 'timeline-link';
         zipLink.onclick = function(e) {
           e.preventDefault();
-          goHash({ scope: 'zip' });
+          goTimelineScope('zip');
         };
         zipWrap.appendChild(zipLink);
       }
@@ -631,6 +654,7 @@ body.timeline-loading .timeline-load-status .load-datacommons {
 
   // Called by earthscape.js via window hook before every chart refresh
   window.onBeforeRefreshTimeline = function(scope, dcid) {
+    applyWhichPerDefault(); // Per Capita or Totals, for the dataset about to be charted
     const saved = loadDateRange(scope, dcid);
     if (saved) {
       if (typeof setTimelineMinYear === 'function') setTimelineMinYear(saved.start);

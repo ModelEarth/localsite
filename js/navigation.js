@@ -163,7 +163,7 @@ function syncMultipleStates() {
     });
     const view = hash.geoview == "countries" ? "countries"
         : (hashHasSpecificState(hash) && hash.geoview != "country") ? "counties" : "states";
-    document.querySelectorAll("#geomapHolder .multipleToggle").forEach(function(label) {
+    document.querySelectorAll("#geomapHolder .multipleToggles .multipleToggle").forEach(function(label) {
         label.style.display = label.dataset.kind === view ? "" : "none";
     });
 }
@@ -5101,8 +5101,8 @@ function renderMapShapeAfterPromise(whichmap, hash, geoview, attempts) {
 
                 map.setView(mapCenter,zoom);
             }
-            if (geomapChoropleth && layerName == "States") {
-                showGeomapChoroplethLegend(whichmap); // Data sent before the state shapes loaded
+            if (geomapChoroplethShown()) {
+                showGeomapChoroplethLegend(whichmap); // Data sent before the shapes loaded
             }
 
             console.log("zoom: " + zoom + " mapCenter: ");
@@ -5267,7 +5267,7 @@ function renderMapShapeAfterPromise(whichmap, hash, geoview, attempts) {
               }
               
               // Send text to side box
-              info.update(layer.feature.properties, layer.feature.id);
+              info.update(layer.feature.properties, layer.feature);
 
             }
             // Rollout map shape (county)
@@ -5279,9 +5279,11 @@ function renderMapShapeAfterPromise(whichmap, hash, geoview, attempts) {
               // Alternative to restoring color
               // Bug - This deselects color
               var layer = e.target;
+              // Choropleth shapes return to their own border, such as the outline around the top location
+              const choroplethStyle = geomapChoroplethKey(layer.feature) !== null ? styleShape(layer.feature) : null;
               layer.setStyle({
-                weight: 1,
-                color: 'rgb(51, 136, 255)',
+                weight: choroplethStyle ? choroplethStyle.weight : 1,
+                color: choroplethStyle ? choroplethStyle.color : 'rgb(51, 136, 255)',
                 fillOpacityX: 0.05}
               )
 
@@ -5439,13 +5441,13 @@ function renderMapShapeAfterPromise(whichmap, hash, geoview, attempts) {
               return this._div;
             }
 
-            info.update = function(props, featureID){
+            info.update = function(props, feature){
 
                 mapInfoHovering = !!props;
                 if (!props) {
                   // Not hovering: show the selected location and the meaning of the choropleth colors, otherwise hide
                   const selected = selectedLocationText(getHash());
-                  const colorsShown = getHash().geoview == "country" && geomapChoropleth;
+                  const colorsShown = geomapChoroplethShown();
                   if (selected || colorsShown) {
                     this._div.innerHTML = (selected ? "<b>" + selected + "</b>" : "")
                       + (selected && colorsShown ? "<br>" : "")
@@ -5465,7 +5467,12 @@ function renderMapShapeAfterPromise(whichmap, hash, geoview, attempts) {
                 // CSS resides in map.css at .leaflet-control.info
 
                 // Occurs when rolling over, otherwise "props" is not available.
-                if (props && props.COUNTYFP) {
+                const choroplethKey = feature ? geomapChoroplethKey(feature) : null;
+                if (choroplethKey !== null) { // Colored by setGeomapChoropleth()
+                  const value = geomapChoropleth.values[choroplethKey];
+                  this._div.innerHTML = "<b>" + (props.COUNTYFP ? props.NAME + " County" : props.name) + "</b><br>"
+                    + geomapChoropleth.legendTitle + " " + (value === undefined ? "No data" : (geomapChoropleth.details[choroplethKey] || formatCell(value)));
+                } else if (props && props.COUNTYFP) {
                   // GEOID is the same as STATEFP + COUNTYFP (all in topo file)
                   this._div.innerHTML = "" 
                   + (props ? "<b>" + props.NAME + " County</b><br>" : "Select Locations") 
@@ -5482,10 +5489,6 @@ function renderMapShapeAfterPromise(whichmap, hash, geoview, attempts) {
 
                     this._div.innerHTML = this._div.innerHTML + "CO<sub>2</sub> " + formatCell(value);
 
-                } else if (getHash().geoview == "country" && geomapChoropleth) { // State colored by setGeomapChoropleth()
-                  const value = geomapChoropleth.values[Number(featureID)];
-                  this._div.innerHTML = "<b>" + props.name + "</b><br>"
-                    + geomapChoropleth.legendTitle + " " + (value === undefined ? "No data" : formatCell(value));
                 } else { // US
                   this._div.innerHTML = ""
                   + (props ? "<b>" + props.name + "</b><br>" : "Select Locations")
@@ -6466,6 +6469,8 @@ function showTabulatorList(element) {
                     return;
                 }
                 if (geotableIsBuilt && geotableInitState === stateKey) {
+                    $("#tabulator-statetable").hide(); // Returning from the states or countries list
+                    $("#tabulator-geotable").show();
                     return;
                 }
                 geotableInitInProgress = true;
@@ -7089,7 +7094,7 @@ function refreshSelectedGeoStyles(whichmap) {
     }
     showGeomapChoroplethLegend(whichmap); // Removes the legend unless a choropleth was sent
 }
-function addLegendToMap(minCO2, maxCO2, whichmap, legendTitle) {
+function addLegendToMap(minCO2, maxCO2, whichmap, legendTitle, colorFor, gradeValues) { // colorFor(value) and gradeValues (the values to list) are optional, for choropleths
     // Get the map container
     const mapContainer = document.querySelector(`#${whichmap}`);
     if (!mapContainer) return;
@@ -7105,22 +7110,23 @@ function addLegendToMap(minCO2, maxCO2, whichmap, legendTitle) {
     legend.id = whichmap + 'Legend'; // e.g. geomapLegend
     legend.className = 'info legend';
 
-    const grades = 8; // Number of legend segments
+    const grades = gradeValues ? gradeValues.length - 1 : 8; // Number of legend segments
     const step = (maxCO2 - minCO2) / grades;
 
     let labels = [];
     for (let i = 0; i <= grades; i++) {
-        const value = minCO2 + (i * step);
+        let value = gradeValues ? gradeValues[i] : minCO2 + (i * step);
+        if (!gradeValues && Math.abs(value) < step / 1e6) value = 0; // Rounding when the range crosses zero
         const intensity = (value - minCO2) / (maxCO2 - minCO2);
         const lightness = 95 - (intensity * 75);
-        const color = `hsl(210, 100%, ${lightness}%)`;
+        const color = colorFor ? colorFor(value) : `hsl(210, 100%, ${lightness}%)`;
         // Math.round(value)
         labels.push(
             `<i style="background:${color}"></i> ${formatCell(value)}`
         );
     }
 
-    labels.push(`<i style="background:hsl(210, 100%, 95%)"></i> No Data`);
+    labels.push(`<i style="background:${colorFor ? '#ccc' : 'hsl(210, 100%, 95%)'}"></i> No Data`);
 
     legend.innerHTML = `<h4>` + legendTitle + `</h4>` + labels.join('<br>');
 
@@ -7186,39 +7192,75 @@ function makeLegendDraggable(legend, whichmap) {
     });
 }
 
-// Choropleth on the US states map (geoview=country) sent from another script, e.g. CO2e Mt from the
-// #tabulator-energytable in profile/js/state-energy.js. styleShape() reads it, so the colors also apply
-// when the state shapes load after the data. valuesByState: {GA: 42.0, ...}, or null to remove.
-// The info box shows the description (the meaning of legendTitle) when not hovering, and a state's value when hovering over it.
+// Choropleth on the location map sent from another script, e.g. CO2e Mt for US states from the #tabulator-energytable
+// in profile/js/state-energy.js, or a timeline dataset from earthscape.js. styleShape() reads it, so the colors also apply
+// when the shapes load after the data. valuesByLocation: {GA: 42.0, ...}, or null to remove.
+// The info box shows the description (the meaning of legendTitle) when not hovering, and a location's value when hovering over it.
 // The #geomapPer dropdown shows the Total, Per capita or Per 1000 sq mi, from the Population and SqMiles columns of
 // #tabulator-statetable (localObject["country-us"]). measures (optional) sets the title, description and scale of each:
 // {percapita: {title: "CO2e tons per person", description: "...", scale: 1e6}, perarea: {...}}
+// options (optional): {view: "states"} is the default, with values by state (GA). "countries" has values by 3-character
+// country code (USA), and "counties" by 5-digit FIPS (13121). Only "states" can have the #geomapPer dropdown, which
+// {hidePer: true} leaves out. {diverging: true} colors increases blue and decreases orange, from zero.
+// {rankSkewed: true} shades by rank when a few large values would leave the other locations nearly the same color.
+// {top: "ME"} outlines a location. {details: {GA: "text"}} replaces the value shown when hovering.
 var geomapChoropleth = null;
-function setGeomapChoropleth(whichmap, valuesByState, legendTitle, description, measures) {
+function setGeomapChoropleth(whichmap, valuesByLocation, legendTitle, description, measures, options) {
+    const priorView = geomapChoropleth ? geomapChoropleth.view : "states";
     geomapChoropleth = null;
-    if (valuesByState) {
-        const totals = {}; // By state FIPS number, the id of each shape in map/topo/states-10m.json
-        Object.keys(valuesByState).forEach(function(state) {
-            const value = Number(valuesByState[state]);
-            const stateID = localObject.us_stateIDs[state.toUpperCase()];
-            if (stateID && valuesByState[state] !== null && !isNaN(value)) totals[stateID] = value;
+    if (valuesByLocation) {
+        options = options || {};
+        const view = options.view || "states";
+        // States are by FIPS number, the id of each shape in map/topo/states-10m.json. See geomapChoroplethKey().
+        const keyFor = location => view == "states" ? localObject.us_stateIDs[location.toUpperCase()] : location;
+        const totals = {};
+        Object.keys(valuesByLocation).forEach(function(location) {
+            const value = Number(valuesByLocation[location]);
+            const key = keyFor(location);
+            if (key && valuesByLocation[location] !== null && !isNaN(value)) totals[key] = value;
         });
         if (Object.keys(totals).length) {
             measures = measures || {};
-            geomapChoropleth = {whichmap: whichmap, totals: totals, measures: {
+            const details = {};
+            Object.keys(options.details || {}).forEach(location => details[keyFor(location)] = options.details[location]);
+            geomapChoropleth = {whichmap: whichmap, view: view, totals: totals, details: details, hidePer: !!options.hidePer || view != "states",
+                rankSkewed: !!options.rankSkewed, diverging: !!options.diverging, topKey: options.top ? String(keyFor(options.top)) : null, measures: {
                 total: {title: legendTitle, description: description, scale: 1},
                 percapita: Object.assign({title: legendTitle + " per person", description: description, scale: 1}, measures.percapita),
                 perarea: Object.assign({title: legendTitle + " per 1000 sq mi", description: description, scale: 1000}, measures.perarea)
             }};
         }
     }
-    refreshGeomapChoropleth(whichmap);
+    refreshGeomapChoropleth(whichmap, priorView);
+}
+// The shapes the map shows for the hash: countries, states, or the counties of the hash's state
+function geomapView(hash) {
+    if (hash.geoview == "countries") return "countries";
+    if (hash.geoview == "country") return "states";
+    return hash.state && (hash.geoview == "state" || hash.geoview == "county") ? "counties" : "";
+}
+function geomapChoroplethShown() {
+    return !!geomapChoropleth && geomapView(getHash()) == geomapChoropleth.view;
+}
+// A shape's key in geomapChoropleth.values. Null when the choropleth isn't showing, or is for other shapes
+// (such as the states layer, while the countries are colored).
+function geomapChoroplethKey(feature) {
+    if (!geomapChoroplethShown()) return null;
+    const props = feature.properties;
+    const featureView = props.COUNTYFP ? "counties" : ("Alpha-2" in props) ? "countries" : "states";
+    if (featureView != geomapChoropleth.view) return null;
+    return String(featureView == "counties" ? props.STATEFP + props.COUNTYFP : featureView == "states" ? Number(feature.id) : feature.id);
+}
+function geomapLayersFor(view) {
+    return Object.keys(geoOverlays).filter(name => geoOverlays[name]
+        && (view == "countries" ? name == "Countries" : view == "counties" ? name.endsWith(" Counties") : name == "States"))
+        .map(name => geoOverlays[name]);
 }
 // Sets the values shown (values, min, max, legendTitle and description) for the #geomapPer choice, then restyles the map
-function refreshGeomapChoropleth(whichmap) {
+function refreshGeomapChoropleth(whichmap, priorView) { // priorView (optional) also restyles the shapes colored before
     const choropleth = geomapChoropleth;
     if (choropleth) {
-        const per = $("#geomapPer").val() || "total";
+        const per = (!choropleth.hidePer && $("#geomapPer").val()) || "total";
         const measure = choropleth.measures[per] || choropleth.measures.total;
         let values = choropleth.totals;
         if (per != "total") {
@@ -7234,10 +7276,23 @@ function refreshGeomapChoropleth(whichmap) {
         const list = Object.values(values);
         Object.assign(choropleth, {values: values, legendTitle: measure.title, description: measure.description,
             min: list.length ? Math.min(...list) : 0, max: list.length ? Math.max(...list) : 0});
+        if (choropleth.diverging) { // The scale includes zero, where the colors meet
+            choropleth.min = Math.min(0, choropleth.min);
+            choropleth.max = Math.max(0, choropleth.max);
+        }
+        // Shading by rank: the sizes in order (distances from zero when diverging), when the middle one is within
+        // the lowest or highest 15% of the range. Null shades evenly from min to max.
+        const sizes = list.map(value => choropleth.diverging ? Math.abs(value) : value).sort((a, b) => a - b);
+        const lowest = choropleth.diverging ? 0 : choropleth.min;
+        const middle = sizes.length > 2 ? (sizes[Math.floor(sizes.length / 2)] - lowest) / (sizes[sizes.length - 1] - lowest) : 0.5;
+        choropleth.ranks = choropleth.rankSkewed && (middle < 0.15 || middle > 0.85) ? sizes : null;
+        // The legend's values: evenly spaced, unless shading by rank
+        const ordered = list.slice().sort((a, b) => a - b);
+        choropleth.grades = choropleth.ranks
+            ? [...new Set([0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => ordered[Math.round(i / 8 * (ordered.length - 1))]))] : null;
     }
-    if (geoOverlays["States"]) {
-        geoOverlays["States"].setStyle(styleShape);
-    }
+    const views = new Set([priorView, choropleth ? choropleth.view : ""].filter(Boolean));
+    views.forEach(view => geomapLayersFor(view).forEach(layers => layers.setStyle(styleShape)));
     showGeomapChoroplethLegend(whichmap);
     if (mapInfoControl && mapInfoControl._div && !mapInfoHovering) {
         mapInfoControl.update(); // The meaning of the colors, shown when not hovering
@@ -7248,10 +7303,16 @@ $(document).on("change", "#geomapPer", function() {
 });
 function showGeomapChoroplethLegend(whichmap) {
     const mapContainer = document.querySelector(`#${whichmap}`);
-    const shown = geomapChoropleth && geomapChoropleth.whichmap == whichmap && getHash().geoview == "country" && geoOverlays["States"];
-    $("#geomapPer").toggle(!!shown);
+    const layers = geomapChoroplethShown() && geomapChoropleth.whichmap == whichmap ? geomapLayersFor(geomapChoropleth.view) : [];
+    const shown = layers.length > 0;
+    $("#geomapPer").toggle(!!shown && !geomapChoropleth.hidePer);
     if (shown) {
-        addLegendToMap(geomapChoropleth.min, geomapChoropleth.max, whichmap, geomapChoropleth.legendTitle);
+        addLegendToMap(geomapChoropleth.min, geomapChoropleth.max, whichmap, geomapChoropleth.legendTitle, geomapChoroplethColor, geomapChoropleth.grades);
+        if (geomapChoropleth.topKey) { // Its outline shows above the neighboring shapes
+            layers.forEach(group => group.eachLayer(function(layer) {
+                if (layer._map && geomapChoroplethKey(layer.feature) === geomapChoropleth.topKey) layer.bringToFront();
+            }));
+        }
     } else if (mapContainer && mapContainer.querySelector('.info.legend')) {
         mapContainer.querySelector('.info.legend').remove();
     }
@@ -7260,6 +7321,18 @@ function showGeomapChoroplethLegend(whichmap) {
 function choroplethColor(value, min, max) {
     const intensity = max > min ? (value - min) / (max - min) : 1;
     return `hsl(210, 100%, ${95 - (intensity * 75)}%)`;
+}
+
+// The color for a value in the current choropleth. When diverging, the same distance from zero has the same strength:
+// blue for increases and orange for decreases.
+function geomapChoroplethColor(value) {
+    const {min, max, diverging, ranks} = geomapChoropleth;
+    const size = diverging ? Math.abs(value) : value;
+    const rank = ranks ? ranks.findIndex(other => other >= size) / (ranks.length - 1) : null; // 0 to 1, equal values share a rank
+    if (!diverging) return rank === null ? choroplethColor(value, min, max) : choroplethColor(rank, 0, 1);
+    const largest = Math.max(Math.abs(min), Math.abs(max));
+    const intensity = rank !== null ? rank : largest ? size / largest : 0;
+    return value < 0 ? `hsl(25, 100%, ${95 - (intensity * 60)}%)` : `hsl(210, 100%, ${95 - (intensity * 60)}%)`;
 }
 
 // To remove, or use as fallback
@@ -7742,6 +7815,8 @@ function styleShape(feature) { // Called FOR EACH topojson row
     */
     let stateID = getIDfromStateName(feature.properties.name);
     let fillOpacity = .05;
+    const choroplethKey = geomapChoroplethKey(feature);
+    const countrySelected = hash.geoview == "countries" && hash.country && hash.country.split(",").includes(feature.properties["Alpha-2"]);
     if (hash.geo && hash.geo.includes("US" + feature.properties.STATEFP + feature.properties.COUNTYFP)) {
       fillColor = 'purple';
       fillOpacity = .2;
@@ -7749,14 +7824,15 @@ function styleShape(feature) { // Called FOR EACH topojson row
       fillColor = '#3a74d6';
       fillOpacity = 0.6;
 
-    } else if (hash.geoview == "country" && geomapChoropleth) { // Sent by setGeomapChoropleth()
-      const value = geomapChoropleth.values[Number(feature.id)];
+    } else if (choroplethKey !== null && !countrySelected) { // Sent by setGeomapChoropleth()
+      const value = geomapChoropleth.values[choroplethKey];
+      const isTop = choroplethKey === geomapChoropleth.topKey;
       return {
-        weight: 1,
-        opacity: .4,
-        color: '#77a',
+        weight: isTop ? 3 : 1,
+        opacity: isTop ? 1 : .4,
+        color: isTop ? '#e0007a' : '#77a',
         fillOpacity: value === undefined ? 0.5 : 0.7,
-        fillColor: value === undefined ? '#ccc' : choroplethColor(value, geomapChoropleth.min, geomapChoropleth.max)
+        fillColor: value === undefined ? '#ccc' : geomapChoroplethColor(value)
       };
     } else if (hash.geoview == "countries") {
       const selectedCountries = hash.country ? hash.country.split(",") : [];

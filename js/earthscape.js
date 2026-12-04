@@ -332,7 +332,8 @@ async function resolveCountryKeys(keys) {
 }
 
 // Loads names for dcids that don't have one yet, in one request
-async function loadCountryNames(dcids) {
+// (Not named loadCountryNames, which is a function in localsite.js that navigation.js calls.)
+async function loadDcidNames(dcids) {
     const missing = [...new Set(dcids)].filter(dcid => !(dcid in countryNamePromises));
     if (missing.length) {
         const request = fetchJsonCached(`https://api.datacommons.org/v2/node?key=${api_key}`, {
@@ -358,7 +359,7 @@ async function loadCountryNames(dcids) {
 // ISO codes -> dcids with names loaded
 async function resolveCountries(codes) {
     const dcids = [...new Set((await resolveCountryKeys(codes)).filter(Boolean))];
-    await loadCountryNames(dcids);
+    await loadDcidNames(dcids);
     return dcids;
 }
 
@@ -371,7 +372,7 @@ async function resolveCountriesByName(names) {
     const unknown = names.filter(name => !known[name]);
     const resolved = unknown.length ? await resolveCountryKeys(unknown) : [];
     const dcids = [...new Set([...names.map(name => known[name]), ...resolved].filter(Boolean))];
-    await loadCountryNames(dcids);
+    await loadDcidNames(dcids);
     return dcids;
 }
 
@@ -571,45 +572,8 @@ async function getTimelineChart(scope, chartVariable, entityId, showAll, chartTe
     if (requestId !== timelineChartRequestId) {
         return; // A newer call (such as the redraw after the Google Sheet loads) draws the charts
     }
-        // Format data
-        const formattedData = [];
-//alert(JSON.stringify(geoValues)) // TO DO: Only send countries that exist in the dataset.
-for (const geoId in geoValues) {
-    //console.log("GeoId:", geoId, "Name:", geoValues[geoId].name);
-    if (timelineData.byVariable[chartVariable]?.byEntity?.[geoId]?.orderedFacets?.[0]?.observations) {
-        const isPopulationGoal = getHash().goal === "population";
-        const filteredObservations = timelineData.byVariable[chartVariable].byEntity[geoId].orderedFacets[0].observations.filter(obs => {
-    const year = parseInt(obs.date.split('-')[0]);
-    return year >= MIN_YEAR && year <= MAX_YEAR;
-}).map(obs => ({
-    date: obs.date.split('-')[0],
-    value: obs.value
-}));
-      
-        formattedData.push({
-            name: geoValues[geoId].name,
-            observations: filteredObservations.map(obs =>{
-            //timelineData.byVariable[chartVariable].byEntity[geoId].orderedFacets[0]['observations'].map(obs => {
-                let value = obs.value;
-                if (whichPer === 'percapita') {
-                    let popFacets = populationData[geoId]?.orderedFacets?.[0]?.observations;
-                    if (popFacets) {
-                        let popObs = popFacets.find(p => p.date === obs.date);
-                        if (popObs && popObs.value) {
-                            value = value / popObs.value;
-                        } else {
-                            value = null;
-                        }
-                    } else {
-                        value = null;
-                    }
-                }
-                return { date: obs.date, value: value };
-            })
-        });
-    }
-}
-  
+    // Format data
+    const formattedData = formatTimelineLocations(geoValues, timelineData.byVariable[chartVariable]?.byEntity, populationData, whichPer);
 console.log("formattedData:",formattedData)
      
     // Get unique years
@@ -628,6 +592,18 @@ formattedData.forEach(location => {
     });
 });
 const years = [...yearsSet].sort((a, b) => a - b);
+
+    // The #geomap colors, from all the locations rather than the chosen lines. Only some countries are loaded for
+    // the chart, so updateTimelineMap() loads the rest.
+    timelineMapData = timelineMapScopes[scope] ? {
+        scope: scope,
+        entityId: entityId, // The state, for counties
+        variable: chartVariable,
+        whichPer: whichPer,
+        locations: formattedData,
+        title: whichPer === 'percapita' ? `${chartText} per person` : chartText
+    } : null;
+    updateTimelineMap();
 
     // Showing all or top 5 or bottom 5
     let selectedData;
@@ -1008,6 +984,11 @@ dataCopy.forEach(location => {
             }
         }
 
+        // For the page, which sends the geoview hash value when there's data (localsite/timeline/index.html)
+        if (typeof window.onTimelineData === 'function') {
+            window.onTimelineData(scope, formattedData.some(location => location.observations.some(obs => typeof obs.value === 'number' && isFinite(obs.value))));
+        }
+
         // Handle window resize to ensure charts adjust correctly when the window size changes
         // Chart.js automatically handles shrinking, but to handle expansion properly, 
         // we need to manually trigger a resize on each chart instance.
@@ -1025,6 +1006,157 @@ dataCopy.forEach(location => {
         }
     }
 }
+
+// The locations with observations, as {geoId, name, observations: [{date (year), value}]}, for the years charted.
+// geoValues has each location's name by geoId. With whichPer percapita, each value is divided by that year's population.
+function formatTimelineLocations(geoValues, byEntity, populationData, whichPer) {
+    const locations = [];
+    for (const geoId in geoValues) {
+        const observations = byEntity?.[geoId]?.orderedFacets?.[0]?.observations;
+        if (!observations) continue;
+        const popObservations = populationData[geoId]?.orderedFacets?.[0]?.observations;
+        locations.push({
+            geoId: geoId,
+            name: geoValues[geoId].name,
+            observations: observations.map(obs => ({ date: obs.date.split('-')[0], value: obs.value })).filter(obs => {
+                const year = parseInt(obs.date);
+                return year >= MIN_YEAR && year <= MAX_YEAR;
+            }).map(obs => {
+                let value = obs.value;
+                if (whichPer === 'percapita') {
+                    const popObs = popObservations?.find(p => p.date === obs.date);
+                    value = popObs && popObs.value ? value / popObs.value : null;
+                }
+                return { date: obs.date, value: value };
+            })
+        });
+    }
+    return locations;
+}
+
+// Colors the location filter's map (#geomap) by the dataset in the timeline, while the hash's geoview has the shapes for its scope:
+// countries with geoview=countries, states with geoview=us (or country), and a state's counties with geoview=state.
+// Shows the latest year, or with #geomapChange checked, the change from the first year to the last.
+// setGeomapChoropleth() resides in localsite/js/navigation.js and waits for the shapes.
+const timelineMapScopes = { country: 'countries', state: 'states', county: 'counties' }; // geomapView() in navigation.js
+let timelineMapData = null;
+let timelineMapColored = false;
+let timelineMapRequestId = 0; // Only the latest updateTimelineMap() call colors the map
+// Every country's values. The chart's countries, and any loaded by an earlier call, aren't requested again.
+async function loadTimelineMapCountries(mapData) {
+    const names = {};
+    Object.values(countryCodeMap).forEach(code => { names['country/' + code] = { name: code }; });
+    const dcids = Object.keys(names);
+    const [data, population] = await Promise.all([
+        fetchObservationsAppend(mapData.variable, dcids),
+        mapData.whichPer === 'percapita' ? fetchObservationsAppend('Count_Person', dcids) : null
+    ]);
+    return formatTimelineLocations(names, data.byVariable[mapData.variable].byEntity, population ? population.byVariable['Count_Person'].byEntity : {}, mapData.whichPer);
+}
+function clearTimelineMap() {
+    const toggle = document.getElementById('geomapChangeToggle');
+    if (toggle) toggle.style.display = 'none';
+    if (timelineMapColored) setGeomapChoropleth('geomap', null);
+    timelineMapColored = false;
+}
+async function updateTimelineMap() {
+    const requestId = ++timelineMapRequestId;
+    const hash = getHash(); // Sends geoview=us as country
+    const mapData = timelineMapData;
+    const scope = String(hash.scope || 'country').toLowerCase();
+    if (!mapData || mapData.scope !== scope || !['countries', 'country', 'state', 'county'].includes(hash.geoview)) {
+        clearTimelineMap();
+        return;
+    }
+    if (typeof setGeomapChoropleth !== 'function') { // navigation.js is still loading
+        waitForVariable('setGeomapChoropleth', updateTimelineMap);
+        return;
+    }
+    const view = timelineMapScopes[scope];
+    const firstState = String(hash.state || '').split(',')[0].trim().toUpperCase();
+    if (geomapView(hash) !== view
+            || (view === 'counties' && Number(String(mapData.entityId).replace('geoId/', '')) !== localObject.us_stateIDs[firstState])) {
+        clearTimelineMap(); // The map has other shapes, or another state's counties
+        return;
+    }
+    let locations = mapData.locations;
+    if (view === 'countries') {
+        try {
+            locations = await loadTimelineMapCountries(mapData);
+        } catch (error) {
+            console.warn('Countries did not load for the map:', error); // The chart's countries are colored
+        }
+        if (requestId !== timelineMapRequestId) return; // A newer call colors the map
+    }
+    const toggle = document.getElementById('geomapChangeToggle');
+    if (!toggle) { // template-main.html is still loading
+        if (!window._awaitingGeomapToggle) {
+            window._awaitingGeomapToggle = true;
+            waitForElm('#geomapChangeToggle').then(updateTimelineMap);
+        }
+    }
+    const years = [...new Set(locations.flatMap(location => location.observations.map(obs => obs.date)))].sort((a, b) => a - b);
+
+    // A location's value in a year, as in the line chart
+    const valueFor = (location, year) => {
+        const value = location.observations.find(obs => obs.date === year)?.value;
+        return typeof value === 'number' && isFinite(value) ? value : undefined;
+    };
+    // All locations are compared in the same years. The sparse years at either end, such as a latest year that only
+    // a few locations (or no populations) have, are skipped until at least half of the best-covered year's locations have values.
+    const coverage = years.map(year => locations.filter(loc => valueFor(loc, year) !== undefined).length);
+    const enough = Math.max(1, ...coverage) / 2;
+    const coveredYears = years.filter((year, i) => coverage[i] >= enough);
+    const firstYear = coveredYears[0];
+    const lastYear = coveredYears[coveredYears.length - 1];
+    const showToggle = coveredYears.length > 1; // A single year has no change
+    if (toggle) toggle.style.display = showToggle ? '' : 'none';
+    const showChange = showToggle && !!document.getElementById('geomapChange')?.checked;
+
+    const stateByFips = {};
+    Object.keys(localObject.us_stateIDs).forEach(state => { stateByFips[localObject.us_stateIDs[state]] = state; });
+    const values = {};
+    const details = {};
+    let top = null; // The location with the most change, up or down
+    if (coveredYears.length) locations.forEach(location => {
+        const id = String(location.geoId).replace(/^(geoId|country)\//, '');
+        const key = view === 'states' ? stateByFips[Number(id)] : id; // As in setGeomapChoropleth(): GA, USA or 13121
+        const last = valueFor(location, lastYear);
+        if (!key || last === undefined) return;
+        if (!showChange) {
+            values[key] = last;
+            return;
+        }
+        const first = valueFor(location, firstYear);
+        if (first === undefined) return;
+        const change = last - first;
+        const percent = first ? ' (' + (change > 0 ? '+' : '') + (change / Math.abs(first) * 100).toFixed(1) + '%)' : '';
+        values[key] = change;
+        details[key] = (change > 0 ? '+' : '') + formatCell(change) + percent;
+        if (change && (!top || Math.abs(change) > Math.abs(top.change))) top = { key, change, geoId: location.geoId, name: location.name };
+    });
+
+    if (top && view === 'countries') { // loadTimelineMapCountries() has codes for names
+        try { await loadDcidNames([top.geoId]); } catch (error) { /* The code shows */ }
+        if (requestId !== timelineMapRequestId) return;
+        top.name = countryNameByDcid[top.geoId] || top.name;
+    }
+
+    // The title can come from the features.dcid in the URL, so it's escaped for the legend's html
+    const escapeHtml = text => String(text).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    const title = escapeHtml(mapData.title);
+    if (showChange) {
+        setGeomapChoropleth('geomap', values, title + ', change ' + firstYear + '–' + lastYear,
+            top ? 'Most change is ' + escapeHtml(top.name) + ' ' + details[top.key] : 'No change', null,
+            { view: view, hidePer: true, rankSkewed: true, diverging: true, top: top && top.key, details: details });
+    } else {
+        setGeomapChoropleth('geomap', values, title + ', ' + lastYear, '', null, { view: view, hidePer: true, rankSkewed: true });
+    }
+    timelineMapColored = true;
+}
+document.addEventListener('change', event => {
+    if (event.target && event.target.id === 'geomapChange') updateTimelineMap();
+});
 
 // Text and grid colors for the timeline charts, following the page's dark mode (body.dark)
 function applyTimelineChartTheme(options) {
@@ -1212,6 +1344,14 @@ function setStateMenuFromHash() {
     entityIdSelect.value = option.value;
     return true;
 }
+// updateHash() without a hashChangeEvent. A scope link's values replace the URL goTimelineScope() just added,
+// so the Back button doesn't stop at the new scope with the prior scope's dataset.
+function updateTimelineHash(values) {
+    const wasPopstate = isPopstateNavigation; // In localsite.js. When true, updateHash() replaces the URL.
+    if (timelineScopePicked) isPopstateNavigation = true;
+    updateHash(values);
+    isPopstateNavigation = wasPopstate;
+}
 function refreshTimeline() {
     document.body.classList.add('timeline-loading');
     let hash = getHash();
@@ -1221,7 +1361,7 @@ function refreshTimeline() {
     }
     let chartVariableSelect = document.getElementById('chartVariable');        
     let chartVariable = chartVariableSelect.options[chartVariableSelect.selectedIndex].value;
-    updateHash({"scope":scope,"features.dcid":chartVariable}); // Used by refreshTimeline()
+    updateTimelineHash({"scope":scope,"features.dcid":chartVariable}); // Used by refreshTimeline()
 
             let showAll = document.querySelector('input[name="whichLines"]:checked').value;
             if(!showAll) {showAll = 'showTop5';}
@@ -1244,7 +1384,12 @@ function refreshTimeline() {
             if (scope === 'county' && entityIdSelect) {
                 const stateAbbr = entityIdSelect.options[entityIdSelect.selectedIndex]?.dataset.state;
                 if (stateAbbr && stateAbbr !== String(hash.state || '').toUpperCase()) {
-                    updateHash({"state": stateAbbr});
+                    // With geoview=state, goHash() also moves the location map to the state's counties
+                    if (hash.geoview === 'state') {
+                        (timelineScopePicked ? goHashNoHistory : goHash)({"state": stateAbbr});
+                    } else {
+                        updateTimelineHash({"state": stateAbbr});
+                    }
                 }
             }
             let chartText = document.getElementById('chartVariable').options[document.getElementById('chartVariable').selectedIndex].text;
@@ -1276,6 +1421,9 @@ async function updateDcidSelectFromSheet(scope) {
         updateHash({"scope":scope}); // Used by refreshTimeline()
 
     }
+    // A scope the visitor picked is kept, with its own datasets, rather than switched for the features.dcid in the hash
+    const keepScope = timelineScopePicked;
+
     // The scope and goal this list is for. The timeline page's hashChangeEvent reloads the list when these differ from the hash.
     // (priorHash can't be used: on the first change it holds scope=country from the localsite.js include, not the URL's scope.)
     window._timelineSheetView = scope + '|' + (hash.goal || '');
@@ -1334,19 +1482,21 @@ async function updateDcidSelectFromSheet(scope) {
     let chartedKey = null; // The dropdown choice already charted, so the sheet's arrival only redraws when it differs
     if (chartEarly) {
         const savedCsv = getSavedSheetCsv(sheetUrl);
+        if (savedCsv && !keepScope && goScopeForHashDcid(savedCsv, scope)) return; // The list loads for the new scope instead
         if (savedCsv && fillDcidSelectFromCsv(dcidSelect, savedCsv, scope)) {
             chartedKey = dcidSelectKey(dcidSelect);
             refreshTimeline();
         } else {
             const goalDefault = (timelineDefaultDcids[hash.goal || 'air'] || {})[String(scope).toLowerCase()];
-            // The hash DCID belongs to the prior goal after a goal change, so it's only used before the dropdown has options.
-            const hashDcid = dcidSelect.options.length === 0 ? hash.features?.dcid : null; // getHash() nests dotted keys
+            // After a goal change the hash DCID is still the dropdown's, from the prior goal. Any other hash DCID was sent with the URL.
+            const hashDcid = hash.features?.dcid !== dcidSelect.value ? hash.features?.dcid : null; // getHash() nests dotted keys
             const earlyDcid = hashDcid || (goalDefault && goalDefault[0]);
             if (earlyDcid) {
                 const fromDefault = goalDefault && goalDefault[0] === earlyDcid;
                 // The placeholder shows the DCID (underscores as spaces) until the sheet provides the Title and StartYear
                 const opt = new Option(fromDefault ? goalDefault[1] : earlyDcid.replace(/_/g, ' '), earlyDcid);
                 if (fromDefault && goalDefault[2]) opt.dataset.startYear = goalDefault[2];
+                if (isPercentageDataset(opt.text)) opt.dataset.percentage = 'true';
                 dcidSelect.innerHTML = '';
                 dcidSelect.add(opt);
                 updateTimelineMinYearFromSelect(dcidSelect);
@@ -1377,6 +1527,8 @@ async function updateDcidSelectFromSheet(scope) {
 
     // A newer scope or goal started loading its own list
     if (window._timelineSheetView !== sheetView) return;
+
+    if (!keepScope && goScopeForHashDcid(csvText, scope)) return;
 
     if (!fillDcidSelectFromCsv(dcidSelect, csvText, scope)) {
         alert("No datasets in the Google Sheet for scope \"" + String(scope).trim().toLowerCase() + "\" with the goal \"" + hash.goal + "\"");
@@ -1443,34 +1595,101 @@ function fetchSheetCsv(url) {
 }
 function dcidSelectKey(dcidSelect) {
     const opt = dcidSelect.options[dcidSelect.selectedIndex];
-    return opt ? opt.value + '|' + opt.text + '|' + (opt.dataset.startYear || '') : null;
+    return opt ? opt.value + '|' + opt.text + '|' + (opt.dataset.startYear || '') + '|' + (opt.dataset.percentage || '') : null;
 }
 
-// Fill the #chartVariable dropdown with the sheet rows for a scope. Returns false when the sheet has none.
-// Keeps the features.dcid from the URL hash when this scope offers it, else selects the first option.
-function fillDcidSelectFromCsv(dcidSelect, csvText, scope) {
-    const hash = getHash();
+// True for datasets that are already a ratio, such as a percent. The timeline page starts these on Totals rather than Per Capita.
+// Most of the sheet's tabs have no DataType, so the Title is also checked.
+function isPercentageDataset(title, dataType) {
+    return /^percent/i.test(String(dataType || '').trim()) || /\b(percent|percentage|proportion|share|rate)\b/i.test(title || '');
+}
+
+// The sheet's usable rows as {dcid, title, startYear, percentage, scopes}, or null when a required column is missing.
+// The sheet's EndYear is ignored: Data Commons often has newer years than the sheet lists, so the chart runs to the latest data.
+function getSheetDatasets(csvText) {
     const rows = parseCSV(csvText); // Handles quoted commas
     const headers = rows[0] || [];
     const scopeIndex = headers.indexOf('Scope');
     const valueIndex = headers.indexOf('DCID');
     const textIndex = headers.indexOf('Title');
     const startYearIndex = headers.indexOf('StartYear');
-    // The sheet's EndYear is ignored: Data Commons often has newer years than the sheet lists, so the chart runs to the latest data.
-
+    const dataTypeIndex = headers.indexOf('DataType');
     if (scopeIndex === -1 || valueIndex === -1 || textIndex === -1) {
         console.error("Missing required columns in the CSV data.");
-        return false;
+        return null;
     }
+    return rows.slice(1).map(row => ({
+        dcid: row[valueIndex]?.trim(),
+        title: row[textIndex]?.trim(),
+        startYear: startYearIndex > -1 ? row[startYearIndex]?.trim() : '',
+        percentage: isPercentageDataset(row[textIndex], dataTypeIndex > -1 ? row[dataTypeIndex] : ''),
+        // The Scope column can hold several comma-separated scopes. Compare case-insensitively.
+        scopes: (row[scopeIndex] || '').replace(/"/g, '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+    })).filter(dataset => dataset.dcid && dataset.title);
+}
 
-    // The Scope column can hold several comma-separated scopes. Compare case-insensitively.
+// Scopes from broadest to most local. getTimelineChart() doesn't chart zip yet.
+const timelineScopeOrder = ['country', 'state', 'county', 'zip'];
+const timelineChartScopes = ['country', 'state', 'county'];
+
+// When the hash's features.dcid is in the sheet, but not for this scope, the next scope it serves:
+// the more local scopes first, then the broader ones, nearest first. Otherwise null.
+function findScopeForHashDcid(csvText, scope) {
+    const hashDcid = getHash().features?.dcid; // getHash() nests dotted keys
+    if (!hashDcid) return null;
+    const served = (getSheetDatasets(csvText) || []).filter(dataset => dataset.dcid === hashDcid).flatMap(dataset => dataset.scopes);
+    const currentScope = String(scope).trim().toLowerCase();
+    if (served.includes(currentScope)) return null;
+    const index = timelineScopeOrder.indexOf(currentScope);
+    const nextScopes = timelineScopeOrder.slice(index + 1).concat(timelineScopeOrder.slice(0, Math.max(index, 0)).reverse());
+    return nextScopes.find(next => timelineChartScopes.includes(next) && served.includes(next)) || null;
+}
+// Switches the hash to the scope found above, which loads that scope's list. Returns true when it switched.
+// The URL is replaced, so the Back button doesn't return to the scope without the dataset.
+function goScopeForHashDcid(csvText, scope) {
+    const nextScope = findScopeForHashDcid(csvText, scope);
+    if (!nextScope) return false;
+    console.log("features.dcid isn't available for scope " + scope + ", switching to " + nextScope);
+    goHashNoHistory({"scope": nextScope});
+    return true;
+}
+
+// For the scope links. Goes to the scope even when it doesn't offer the current dataset, so every scope stays reachable.
+let timelineScopePicked = false; // True only while goHash() runs its hashChangeEvent handlers
+function goTimelineScope(scope) {
+    timelineScopePicked = true;
+    try {
+        goHash({"scope": scope});
+    } finally {
+        timelineScopePicked = false;
+    }
+}
+
+// For a features.dcid changed in the hash while the scope and goal stay the same.
+// A hash DCID equal to the dropdown's is already charted.
+function updateDcidFromHash() {
+    const dcidSelect = document.getElementById('chartVariable');
+    const hash = getHash();
+    const hashDcid = hash.features?.dcid;
+    if (!dcidSelect || !hashDcid || hashDcid === dcidSelect.value) return;
+    if (Array.from(dcidSelect.options).some(opt => opt.value === hashDcid)) {
+        dcidSelect.value = hashDcid;
+        updateTimelineMinYearFromSelect(dcidSelect);
+        refreshTimeline();
+    } else {
+        updateDcidSelectFromSheet(hash.scope || 'country'); // May switch to a scope that offers it
+    }
+}
+
+// Fill the #chartVariable dropdown with the sheet rows for a scope. Returns false when the sheet has none.
+// Keeps the features.dcid from the URL hash when this scope offers it, else selects the first option.
+function fillDcidSelectFromCsv(dcidSelect, csvText, scope) {
+    const hash = getHash();
+    const datasets = getSheetDatasets(csvText);
+    if (!datasets) return false;
+
     const normalizedScope = String(scope).trim().toLowerCase();
-    const filteredOptions = rows.slice(1).filter(row => {
-        const scopeColumn = row[scopeIndex]?.trim();
-        if (!scopeColumn) return false;
-        const scopes = scopeColumn.replace(/"/g, '').split(',').map(s => s.trim().toLowerCase());
-        return scopes.includes(normalizedScope);
-    }).filter(row => row[valueIndex]?.trim() && row[textIndex]?.trim());
+    const filteredOptions = datasets.filter(dataset => dataset.scopes.includes(normalizedScope));
     console.log("Google Sheet options for scope " + normalizedScope + ":", filteredOptions.length);
 
     // TO DO: Apply based on incoming Google Sheet rows
@@ -1485,13 +1704,15 @@ function fillDcidSelectFromCsv(dcidSelect, csvText, scope) {
     }
 
     dcidSelect.innerHTML = ''; // Cleared once rows are ready, so the dropdown is never empty
-    filteredOptions.forEach(row => {
+    filteredOptions.forEach(dataset => {
         const opt = document.createElement('option');
-        opt.value = row[valueIndex].trim();
-        opt.text = row[textIndex].trim();
-        const startYearValue = startYearIndex > -1 ? row[startYearIndex]?.trim() : '';
-        if (startYearValue) {
-            opt.dataset.startYear = startYearValue;
+        opt.value = dataset.dcid;
+        opt.text = dataset.title;
+        if (dataset.startYear) {
+            opt.dataset.startYear = dataset.startYear;
+        }
+        if (dataset.percentage) {
+            opt.dataset.percentage = 'true';
         }
         dcidSelect.add(opt);
     });

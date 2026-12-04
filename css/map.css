@@ -213,6 +213,7 @@
     padding: 10px;
     border-radius: 5px;
     box-shadow: 0 0 15px rgba(0, 0, 0, 0.2);
+    max-width: 220px; /* Long dataset titles wrap */
     font-size: 12px;
     line-height: 20px;
     color: #333;
@@ -228,6 +229,10 @@
 .info.legend h4 {
     margin: 0 0 10px;
     font-size: 14px;
+}
+
+#geomap .info.legend h4 {
+    color: #333; /* Over dark mode's light headings (menu.css), which don't show on the legend's white */
 }
 
 .info.legend i {
