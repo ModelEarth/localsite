@@ -196,6 +196,13 @@ function showIndustryList() {
 	</div>
 	<div id="stateEnergyMix"></div>
 
+	<!-- EIA average retail prices. The buttons switch the sector: Residential, Commercial, Industrial, All sectors. -->
+	<div class="energy-heading-row">
+		<h3 id="stateEnergyPricesTitle">Electricity Prices</h3>
+		<div id="stateEnergyPriceSectors" class="energy-price-sectors" role="group" aria-label="Customer sector"></div>
+	</div>
+	<div id="stateEnergyPrices"></div>
+
 	<h3 id="stateEnergyRatesTitle">CO<sub>2</sub>e Emission Rate</h3>
 	<div id="stateEnergyRates"></div>
 
@@ -707,6 +714,53 @@ div.energy-mix-names .energy-mix-row {
 }
 .energy-change-up {
 	color: #c62828;
+}
+/* Electricity Prices: sector buttons, clickable state bars and the price trend chart */
+.energy-price-sectors {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+#stateEnergy .energy-price-sector {
+	width: auto;
+	margin: 0;
+}
+#stateEnergy .energy-price-sector.active, .dark #stateEnergy .energy-price-sector.active {
+	background: #2f7ed8;
+	border-color: #2f7ed8;
+	color: #fff;
+}
+.energy-price-link {
+	cursor: pointer;
+	border-radius: 4px;
+}
+.energy-price-link:hover, .energy-price-link:focus-visible {
+	background: #f0f4f8;
+}
+#stateEnergy h4.energy-trend-title {
+	margin: 18px 0 4px 0;
+	font-size: 15px;
+}
+svg.energy-trend {
+	display: block;
+	width: 100%;
+	max-width: 640px;
+	height: auto;
+	font-size: 11px;
+	fill: #555;
+}
+.energy-trend-grid {
+	stroke: #e3e3e3;
+	stroke-width: 1;
+}
+.dark svg.energy-trend {
+	fill: #bbb;
+}
+.dark .energy-trend-grid {
+	stroke: #444;
+}
+.dark .energy-price-link:hover, .dark .energy-price-link:focus-visible {
+	background: #333;
 }
 #tabulator-energytable .energy-own-row {
 	font-weight: 600;
