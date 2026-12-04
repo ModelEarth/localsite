@@ -2650,7 +2650,7 @@ function loadGeos(geo, attempts, callback) {
 function includeCSS3(url,theroot) {
     console.log("includeCSS3 url: " + url);
     let urlID = getUrlID3(url,theroot); // AVOID using theroot parameter. It can be eliminated.
-    if (!document.getElementById(urlID)) { // Prevents multiple loads.
+    if (!document.getElementById(urlID) && !pageHasStylesheet(url)) { // Prevents multiple loads, including a stylesheet already linked in the page's HTML.
         var link  = document.createElement('link');
         link.id   = urlID;
         link.rel  = 'stylesheet';
