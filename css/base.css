@@ -3152,11 +3152,6 @@ input:checked + .slider:before {
   background-color: var(--task-box);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.6 9.2l3.6 3.6L14.5 4.3' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
-.large-list strong, .content strong {
-  font-weight: 510;
-  letter-spacing: 0.02em;
-  opacity: .9;
-}
 .large-list h1 {
   font-weight: 700;
   font-family: Georgia,Roboto,Inter,-apple-system,system-ui,BlinkMacSystemFont,Segoe UI,Helvetica Neue,Arial,sans-serif,Apple Color Emoji,Segoe UI Emoji;
