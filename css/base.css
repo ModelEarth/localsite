@@ -1100,7 +1100,7 @@ hr {
 .content a:not(.btn):link, .content a:not(.btn):visited, .contentfull a:not(.btn):link, .contentfull a:not(.btn):visited, .content-color a:not(.btn):link, .content-color a:not(.btn):visited {
   color: #0366d6;
 }
-.dark .content a:not(.btn):link, .dark .content a:not(.btn):visited, .dark .content-color a:not(.btn):link, .dark .content-color a:not(.btn):visited {
+.dark .content a:not(.btn):link, .dark .content a:not(.btn):visited, .dark .contentfull a:not(.btn):link, .dark .contentfull a:not(.btn):visited, .dark .content-color a:not(.btn):link, .dark .content-color a:not(.btn):visited {
   color: #acb;
 }
 .lite { /* Also in DS */

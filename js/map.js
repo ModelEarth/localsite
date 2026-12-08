@@ -437,7 +437,9 @@ function loadMap1(calledBy, show, dp_incoming) {
       } else if (show == "360") {
         dp.listTitle = "Birdseye Views";
         dp.dataset =  local_app.custom_data_root() + "/explore/locations/360/GeorgiaPower360.csv";
-        dp.search = {"In Location Name": "name", "In City": "CITY", "In Property URL": "property_link"};
+        // Columns: SITE_ID, NAME, STATUS, LATITUDE, LONGITUDE, OLD_VIRTUAL_TOUR, CURRENT_SITE_LINK, VERIFIED_VIRTUAL_TOUR, SITE_SELECTOR_LINK
+        // Only rows with a STATUS of Active are listed. VERIFIED_VIRTUAL_TOUR is the Birdseye View and SITE_SELECTOR_LINK the Property Details link.
+        dp.search = {"In Location Name": "NAME", "In Site ID": "SITE_ID", "In Property URL": "SITE_SELECTOR_LINK"}; // Column names as the CSV spells them
         dp.color = "#ff9819"; // orange - Since there is no type column. An item column is filtered.
         dp.markerType = "google";
         dp.datastates = ["GA"];
@@ -1081,6 +1083,15 @@ $(document).on("click", ".showSideMap", function(event) {
   $("#sidemapCard").show();
   $("#hublist").removeClass("hublistWide")
 });
+// A row's virtual tour link, for the Birdseye View. Row keys are lowercase.
+// VERIFIED_VIRTUAL_TOUR is the column in GeorgiaPower360.csv; VIRTUAL_TOUR was its earlier name.
+function tourLink(element) {
+  return element.verified_virtual_tour || element.virtual_tour || "";
+}
+// A row's property page link. SITE_SELECTOR_LINK is the column in GeorgiaPower360.csv; PROPERTY_LINK was its earlier name.
+function propertyLink(element) {
+  return element.site_selector_link || element.property_link || "";
+}
 function shortenMapframe(mapframeLong) {
   let mapframeUrl = "";
   if (mapframeLong && mapframeLong.length) {
@@ -1899,7 +1910,7 @@ function showList(dp,map) {
       if (element.website && !element.website.toLowerCase().includes("http")) {
         element.website = "http://" + element.website;
       }
-      element.mapframe = shortenMapframe(element.virtual_tour);
+      element.mapframe = shortenMapframe(tourLink(element));
       let showListing = true;
       if (element.status && !jQuery.isEmptyObject(element.status) && (element.status != "Update" && element.status != "Active")) {
           showListing = false;
@@ -2130,8 +2141,8 @@ function showList(dp,map) {
                 output += "<a onclick='event.stopPropagation()' href='#show=360&name=" + name.replace(/ & /g," AND ").replace(/ /g,"_").replace(/'/g,'&#39;') + "&m=" + encodeURIComponent(element.mapframe) + "'>Birdseye View<br>";
                 //console.log("encodeURIComponent " + encodeURIComponent(element.mapframe))
             }
-            if (element.property_link) {
-                output += "<a href='" + element.property_link + "'>Property Details</a><br>";
+            if (propertyLink(element)) {
+                output += "<a href='" + propertyLink(element) + "'>Property Details</a><br>";
             }
 
             var googleMapLink;
@@ -2960,6 +2971,25 @@ let map1 = {};
 let map2 = {};
 let priorLayer;
 
+// Message in place of the listings when a dataset's CSV file is missing (notFound) or could not be loaded.
+function showDatasetNotFound(dp, notFound) {
+  clearListDisplay();
+  $("#detaillist").remove(); // Listings from a prior dataset
+  $("#map1").hide(); // Points from a prior dataset. renderMap() shows the maps again for the next dataset that loads.
+  $("#sidemapCard").hide();
+  const fileName = dp.dataset.split("?")[0].split("/").pop();
+  let message = $("<div class='alert alert-warning'><div><b></b><br><span style='overflow-wrap:anywhere'></span></div></div>");
+  message.find("b").text((notFound ? "CSV file not found: " : "CSV file could not be loaded: ") + fileName);
+  message.find("span").text(dp.dataset);
+  waitForElm('#mainList').then((elm) => { // #mainList is in template-main.html, which loads asynchronously
+    if (dp.listTitle) {
+      $(".listTitle").html(dp.listTitle).show();
+    }
+    $("#mainList").html(message).show();
+    $("#list_main").show();
+  });
+}
+
 function loadDataset(whichmap,whichmap2,dp,basemaps1,basemaps2,attempts,callback) {
   let hash = getHash();
   loadScript(theroot + 'js/d3.v5.min.js', function(results) { // Used by customD3loaded below
@@ -3027,6 +3057,11 @@ function loadDataset(whichmap,whichmap2,dp,basemaps1,basemaps2,attempts,callback
     loadScript(theroot + 'js/d3.v5.min.js', function(results) {
     waitForVariable('customD3loaded', function() {
     d3.csv(dp.dataset).then(function(data) { // One row per line
+        if (data.columns && data.columns.length && data.columns[0].trim().startsWith("<")) {
+          // Some hosts answer a missing file with an HTML page and a 200 status
+          showDatasetNotFound(dp, true);
+          return;
+        }
         consoleLog("dataset loaded");
         clearListDisplay();
         //console.log("To do: store data in browser to avoid repeat loading from CSV.");
@@ -3059,6 +3094,9 @@ function loadDataset(whichmap,whichmap2,dp,basemaps1,basemaps2,attempts,callback
         */
         // For both maps:
         processOutput(dp,map1,map2,whichmap,whichmap2,basemaps1,basemaps2,function(results){});
+    }, function(error) { // The CSV could not be fetched
+        console.log("Dataset not loaded: " + dp.dataset + " - " + error);
+        showDatasetNotFound(dp, String(error && error.message).startsWith("404"));
     });
     });
     });
@@ -3776,13 +3814,13 @@ function addIcons(dp,map,whichmap,layerGroup,zoom,markerType) {  // layerGroup r
         output += "distance: " + dp.distance + "<br>";
       }
 
-      element.mapframe = shortenMapframe(element.virtual_tour);
+      element.mapframe = shortenMapframe(tourLink(element));
       if (element.mapframe) {
         output += "<a href='#show=360&m=" + element.mapframe + "'>Birdseye View<br>";
       }
       output = "<div class='leaflet-popup-text'>" + output + "</div>";
-      if (element.property_link) {
-        output += "<a href='" + element.property_link + "'>Property Details</a><br>";
+      if (propertyLink(element)) {
+        output += "<a href='" + propertyLink(element) + "'>Property Details</a><br>";
       } else if (element[dp.nameColumn] || element["name"]) {
         let entityName = element[dp.nameColumn] || element["name"];
         // Doesn't work .replace(/'/g,"\'")
