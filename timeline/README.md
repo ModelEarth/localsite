@@ -8,6 +8,10 @@ The Google DCID values for our timelines reside in our <a href="https://docs.goo
 
 **Scopes**: country, state, county, zip
 
+**Embed**: Other pages show the timeline with [embed.js](embed.js), as on the [Water goal page](/project/goals/world/water/):  
+`<div id="timelineEmbed" data-goal="water"></div><script src="/localsite/timeline/embed.js"></script>`  
+data-goal is the tab shown when the URL hash has no goal=.
+
 ---
 
 <!--

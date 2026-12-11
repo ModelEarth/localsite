@@ -24,8 +24,8 @@
         </div>`);
 })();
 
-// Legend Position Handler
-document.addEventListener('DOMContentLoaded', function() {
+// Legend Position Handler. Runs right away when the script loads after the page, as from localsite/timeline/embed.js
+function initLegendPosition() {
     const legendRadios = document.querySelectorAll('input[name="legendPosition"]');
     window._legendListDirty = false;
     
@@ -56,8 +56,13 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     // Initial legend build is triggered by chart creation flow (earthscape.js).
 
-    if (typeof updateStateMenuVisibility === 'function') updateStateMenuVisibility(); // Timeline page only
-});
+    if (typeof updateStateMenuVisibility === 'function') updateStateMenuVisibility(); // Timeline page and embed only
+}
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initLegendPosition);
+} else {
+    initLegendPosition();
+}
 
 function moveLegendToLeft(ev) {
     if (ev) { ev.preventDefault(); ev.stopPropagation(); }
