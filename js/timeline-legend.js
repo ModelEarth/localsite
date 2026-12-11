@@ -24,7 +24,7 @@
         </div>`);
 })();
 
-// Legend Position Handler. Runs right away when the script loads after the page, as from localsite/timeline/embed.js
+// Legend Position Handler. Started at the end of this file.
 function initLegendPosition() {
     const legendRadios = document.querySelectorAll('input[name="legendPosition"]');
     window._legendListDirty = false;
@@ -57,11 +57,6 @@ function initLegendPosition() {
     // Initial legend build is triggered by chart creation flow (earthscape.js).
 
     if (typeof updateStateMenuVisibility === 'function') updateStateMenuVisibility(); // Timeline page and embed only
-}
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initLegendPosition);
-} else {
-    initLegendPosition();
 }
 
 function moveLegendToLeft(ev) {
@@ -1893,7 +1888,8 @@ function buildFloatingLegendFromChart() {
 }
 
 // Legend build is primarily triggered by chart creation flow (earthscape.js).
-document.addEventListener('DOMContentLoaded', () => {
+// The close X, Locations/Continents buttons and dragging. Started at the end of this file.
+function initFloatingLegendControls() {
     window.addEventListener('resize', () => setTimeout(buildFloatingLegendFromChart, 300));
     // Install visibility observer so legend only appears when chart area is visible in viewport
     try {
@@ -2199,7 +2195,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-});
+}
 
 // Show/hide per-chart overlay legends only when the main navigation is explicitly closed/hidden.
 function isMainNavClosed() {
@@ -2421,3 +2417,13 @@ try {
         buildFloatingLegendFromChart();
     }
 } catch (e) { console.warn('buildFloatingLegendFromChart failed:', e); }
+
+// Start on DOMContentLoaded, or right away when the script loads after the page, as from localsite/timeline/embed.js.
+// At the end of the file, so everything above is declared first.
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initLegendPosition);
+    document.addEventListener('DOMContentLoaded', initFloatingLegendControls);
+} else {
+    initLegendPosition();
+    initFloatingLegendControls();
+}
