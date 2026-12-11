@@ -24,19 +24,10 @@ loadMarkdown("README.md", "readmeDiv", "_parent");
     window._cachedLegendPosition = cachedLegendPosition;
     window._timelineLegendAllowSidebar = (cachedLegendPosition === 'left');
 })();
-const WHICH_PER_STORAGE_KEY = 'timelineWhichPer';
-function getStoredWhichPerOption() {
-    try {
-        const stored = localStorage.getItem(WHICH_PER_STORAGE_KEY);
-        if (stored === 'totals' || stored === 'percapita' || stored === 'perarea') return stored;
-    } catch (e) { /* ignore */ }
-    return null;
-}
-// Per Capita is the default. Reports that can't be divided by population (PER_CAPITA_UNAVAILABLE_GOALS) and datasets that
-// are already percentages or rates (isPercentageDataset() in earthscape.js) start on Totals, and the next report goes back to the
-// visitor's choice, or Per Capita. Population per person is a flat line. Per Capita can still be clicked for Population,
-// and stays until another dataset is chosen. Rates and percentages hide Per Capita, and keep Per Sq Mile and Totals.
-// Health hides these options.
+// Each dataset opens on Per Capita. Reports that can't be divided by population (PER_CAPITA_UNAVAILABLE_GOALS) and datasets
+// that are already percentages or rates (isPercentageDataset() in earthscape.js) open on Totals. Population per person is a
+// flat line. A Per Capita, Per Sq Mile or Totals choice stays until another dataset is chosen.
+// Rates and percentages hide Per Capita, and keep Per Sq Mile and Totals. Health hides these options.
 const PER_CAPITA_UNAVAILABLE_GOALS = ['population', 'health'];
 function isRateDataset() {
     return document.getElementById('chartVariable')?.selectedOptions[0]?.dataset.percentage === 'true';
@@ -53,7 +44,7 @@ function applyWhichPerDefault() {
     perCapita.closest('label').style.display = rate ? 'none' : '';
     const totals = startsOnTotals();
     const dataset = (getHash().goal || '') + '|' + (document.getElementById('chartVariable')?.value || '') + '|' + totals;
-    const choice = totals ? 'totals' : (getStoredWhichPerOption() || 'percapita');
+    const choice = totals ? 'totals' : 'percapita';
     if (dataset !== whichPerAppliedFor) {
         whichPerAppliedFor = dataset;
         document.querySelector(`input[name="whichPer"][value="${choice}"]`).checked = true;
@@ -143,10 +134,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
     document.querySelectorAll('input[name="whichPer"]').forEach((radio) => {
         radio.addEventListener('change', () => {
-            // A choice made on Population or a percentage isn't saved, so other reports keep the visitor's usual choice
-            if (!startsOnTotals()) {
-                try { localStorage.setItem(WHICH_PER_STORAGE_KEY, radio.value); } catch (e) { /* ignore */ }
-            }
             refreshTimeline(); // This will re-fetch emissions and population and update the chart
         });
     });

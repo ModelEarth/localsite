@@ -11,7 +11,7 @@
 // data-charts is the chart shown first: "div1" (Line Chart, the default), "div2" (Area Chart) or "both".
 // The script loads Chart.js, localsite/js/earthscape.js, and the location legend (localsite/js/timeline-legend.js and its css).
 // Pages can set window.timelineLegendDefaultPosition before this script. It's "below" (under the chart) otherwise.
-// The Per Capita and Totals choice is shared with localsite/timeline/, in localStorage.
+// Datasets that aren't rates open on Per Capita. A Per Capita, Per Sq Mile or Totals choice stays until another dataset is chosen.
 
 (function () {
     const holder = document.getElementById('timelineEmbed');
@@ -127,18 +127,10 @@ body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
     }
 
     // Per Capita, Per Sq Mile or Totals, as on localsite/timeline/.
-    // Per Capita is the default. Population, Health and datasets that are already percentages or rates start on Totals.
+    // Each dataset opens on Per Capita. Population, Health and datasets that are already percentages or rates open on Totals.
     // Rates and percentages hide Per Capita, and keep Per Sq Mile and Totals.
-    const WHICH_PER_STORAGE_KEY = 'timelineWhichPer';
     const PER_CAPITA_UNAVAILABLE_GOALS = ['population', 'health'];
     let whichPerAppliedFor = null;
-    function getStoredWhichPerOption() {
-        try {
-            const stored = localStorage.getItem(WHICH_PER_STORAGE_KEY);
-            if (stored === 'totals' || stored === 'percapita' || stored === 'perarea') return stored;
-        } catch (e) { /* ignore */ }
-        return null;
-    }
     function isRateDataset() { // isPercentageDataset() in earthscape.js flags the menu's option
         return document.getElementById('chartVariable')?.selectedOptions[0]?.dataset.percentage === 'true';
     }
@@ -151,7 +143,7 @@ body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
         perCapita.closest('label').style.display = rate ? 'none' : '';
         const totals = startsOnTotals();
         const dataset = (getHash().goal || '') + '|' + (document.getElementById('chartVariable')?.value || '') + '|' + totals;
-        const choice = totals ? 'totals' : (getStoredWhichPerOption() || 'percapita');
+        const choice = totals ? 'totals' : 'percapita';
         if (dataset !== whichPerAppliedFor) {
             whichPerAppliedFor = dataset;
             holder.querySelector(`input[name="whichPer"][value="${choice}"]`).checked = true;
@@ -243,13 +235,7 @@ body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
         });
         document.getElementById('entityId').addEventListener('change', () => refreshTimeline());
         holder.querySelectorAll('input[name="whichPer"]').forEach(radio => {
-            radio.addEventListener('change', () => {
-                // A choice made on Population or a percentage isn't saved, so other reports keep the visitor's usual choice
-                if (!startsOnTotals()) {
-                    try { localStorage.setItem(WHICH_PER_STORAGE_KEY, radio.value); } catch (e) { /* ignore */ }
-                }
-                refreshTimeline();
-            });
+            radio.addEventListener('change', () => refreshTimeline());
         });
         holder.querySelectorAll('input[name="toogleChartType"]').forEach(radio => {
             radio.addEventListener('change', () => {
