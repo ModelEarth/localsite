@@ -98,7 +98,8 @@ body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
     <label class="whichLines-mine" title="The locations saved with Save as My Locations" style="display:none"> <input value="showMine" type="radio" name="whichLines" />My Locations</label>
   </div>
   <div id="perCapitaOptions">
-    <label> <input value="percapita" type="radio" name="whichPer" checked />Per Capita </label>
+    <label class="whichPer-percapita"> <input value="percapita" type="radio" name="whichPer" checked />Per Capita </label>
+    <label> <input value="perarea" type="radio" name="whichPer" />Per Sq Mile </label>
     <label> <input value="totals" type="radio" name="whichPer" />Totals </label>
   </div>
 </div>
@@ -125,30 +126,39 @@ body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
         ).join(' | ');
     }
 
-    // Per Capita or Totals, as on localsite/timeline/.
-    // Per Capita is the default. Population, Health and datasets that are already percentages start on Totals.
+    // Per Capita, Per Sq Mile or Totals, as on localsite/timeline/.
+    // Per Capita is the default. Population, Health and datasets that are already percentages or rates start on Totals.
+    // Rates and percentages hide Per Capita, and keep Per Sq Mile and Totals.
     const WHICH_PER_STORAGE_KEY = 'timelineWhichPer';
     const PER_CAPITA_UNAVAILABLE_GOALS = ['population', 'health'];
     let whichPerAppliedFor = null;
     function getStoredWhichPerOption() {
         try {
             const stored = localStorage.getItem(WHICH_PER_STORAGE_KEY);
-            if (stored === 'totals' || stored === 'percapita') return stored;
+            if (stored === 'totals' || stored === 'percapita' || stored === 'perarea') return stored;
         } catch (e) { /* ignore */ }
         return null;
     }
+    function isRateDataset() { // isPercentageDataset() in earthscape.js flags the menu's option
+        return document.getElementById('chartVariable')?.selectedOptions[0]?.dataset.percentage === 'true';
+    }
     function startsOnTotals() {
-        const select = document.getElementById('chartVariable');
-        return PER_CAPITA_UNAVAILABLE_GOALS.includes(getHash().goal) || select?.selectedOptions[0]?.dataset.percentage === 'true';
+        return PER_CAPITA_UNAVAILABLE_GOALS.includes(getHash().goal) || isRateDataset();
     }
     function applyWhichPerDefault() {
+        const rate = isRateDataset();
+        const perCapita = holder.querySelector('input[name="whichPer"][value="percapita"]');
+        perCapita.closest('label').style.display = rate ? 'none' : '';
         const totals = startsOnTotals();
         const dataset = (getHash().goal || '') + '|' + (document.getElementById('chartVariable')?.value || '') + '|' + totals;
         const choice = totals ? 'totals' : (getStoredWhichPerOption() || 'percapita');
-        const radio = holder.querySelector(`input[name="whichPer"][value="${choice}"]`);
-        if (!radio || dataset === whichPerAppliedFor) return;
-        whichPerAppliedFor = dataset;
-        radio.checked = true;
+        if (dataset !== whichPerAppliedFor) {
+            whichPerAppliedFor = dataset;
+            holder.querySelector(`input[name="whichPer"][value="${choice}"]`).checked = true;
+        }
+        if (rate && perCapita.checked) { // Hidden, so the chart shows Totals
+            holder.querySelector('input[name="whichPer"][value="totals"]').checked = true;
+        }
     }
     function applyPerCapitaGoalSettings() {
         document.getElementById('perCapitaOptions').style.display = getHash().goal === 'health' ? 'none' : '';
@@ -194,6 +204,10 @@ body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
     }
 
     function start() {
+        // Called by earthscape.js before each chart refresh, the first one included. localsite/timeline/ sets its own.
+        if (typeof window.onBeforeRefreshTimeline !== 'function') {
+            window.onBeforeRefreshTimeline = applyWhichPerDefault;
+        }
         updateGoalNav();
         updateStateMenuVisibility();
         applyPerCapitaGoalSettings();
@@ -219,11 +233,6 @@ body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
                 updateDcidFromHash(); // A features.dcid changed in the URL
             }
         }, false);
-
-        // Called by earthscape.js before each chart refresh. localsite/timeline/ sets its own.
-        if (typeof window.onBeforeRefreshTimeline !== 'function') {
-            window.onBeforeRefreshTimeline = applyWhichPerDefault;
-        }
 
         holder.querySelectorAll('input[name="whichLines"]').forEach(radio => {
             radio.addEventListener('change', () => refreshTimeline());

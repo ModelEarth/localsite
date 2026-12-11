@@ -998,6 +998,8 @@ function buildFloatingLegendFromChart() {
 
     // Which-lines mode (controls which series are shown): showAll, showSelected, showTop5, showBottom5
     const whichLinesMode = document.querySelector('input[name="whichLines"]:checked')?.value || 'showTop5';
+    // The charted locations, so the legend is rebuilt when they change with the same count, as from Totals to Per Sq Mile
+    const chartedLabels = [timelineChartObj, lineAreaChartObj].map(chart => (chart?.data?.datasets || []).map(d => d.label).join('|')).join('||');
 
     // Helper to convert various color formats into an rgba(...) string with given alpha
     function colorToRgba(color, alpha) {
@@ -1655,7 +1657,7 @@ function buildFloatingLegendFromChart() {
     if (!window._lastLegendState) window._lastLegendState = {};
     const last = window._lastLegendState;
     // If toggle and selectedCount match previous and legend already has expected children, skip rebuild
-    if (!window._forceLegendRebuild && last.toggle === toggle && last.selectedCount === selectedCount && last.whichLines === whichLinesMode && legendContent.children.length === last.itemsCount) {
+    if (!window._forceLegendRebuild && last.toggle === toggle && last.selectedCount === selectedCount && last.whichLines === whichLinesMode && last.labels === chartedLabels && legendContent.children.length === last.itemsCount) {
         console.log('buildFloatingLegendFromChart: no change detected, skipping rebuild');
         // Ensure visibility still correct
         let preferredPosition = 'right';
@@ -1684,6 +1686,7 @@ function buildFloatingLegendFromChart() {
     last.toggle = toggle;
     last.selectedCount = selectedCount;
     last.whichLines = whichLinesMode;
+    last.labels = chartedLabels;
     last.itemsCount = legendContent.children.length;
 
     // Default legend mode: 'fixed' (viewport corner). Previously sticky-in-chart is disabled by default.

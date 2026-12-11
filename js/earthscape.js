@@ -565,15 +565,18 @@ async function getTimelineChart(scope, chartVariable, entityId, showAll, chartTe
     const timelineData = await fetchObservationsAppend(chartVariable, geoIds);
     console.log("timeline observational data:", timelineData)
     let populationData = {};
+    let areas = {};
     if (whichPer === 'percapita') {
         const popJson = await fetchObservationsAppend('Count_Person', geoIds);
         populationData = popJson.byVariable["Count_Person"].byEntity;
+    } else if (whichPer === 'perarea') {
+        areas = await loadTimelineAreas(scope, geoValues);
     }
     if (requestId !== timelineChartRequestId) {
         return; // A newer call (such as the redraw after the Google Sheet loads) draws the charts
     }
     // Format data
-    const formattedData = formatTimelineLocations(geoValues, timelineData.byVariable[chartVariable]?.byEntity, populationData, whichPer);
+    const formattedData = formatTimelineLocations(geoValues, timelineData.byVariable[chartVariable]?.byEntity, populationData, whichPer, areas);
 console.log("formattedData:",formattedData)
      
     // Get unique years
@@ -601,7 +604,7 @@ const years = [...yearsSet].sort((a, b) => a - b);
         variable: chartVariable,
         whichPer: whichPer,
         locations: formattedData,
-        title: whichPer === 'percapita' ? `${chartText} per person` : chartText
+        title: timelinePerTitle(chartText, whichPer)
     } : null;
     updateTimelineMap();
 
@@ -629,8 +632,9 @@ dataCopy.forEach(location => {
             new Date(a.date) - new Date(b.date)
         );
         
-        // Get the latest observation (last in sorted array)
-        const latestObs = sortedObservations[sortedObservations.length - 1];
+        // The latest observation with a value. With Per Capita, the latest years can be null where the
+        // population data ends sooner than the dataset, and Top 5 and Bottom 5 would then have no locations.
+        const latestObs = sortedObservations.reverse().find(obs => typeof obs.value === 'number' && isFinite(obs.value));
         location.latestValue = latestObs ? latestObs.value : null;
     } else {
         location.latestValue = null;
@@ -767,7 +771,7 @@ dataCopy.forEach(location => {
                 },
                 title: {
                     display: true,
-                    text:whichPer === 'percapita' ? `${chartText} per person` : chartText,
+                    text:timelinePerTitle(chartText, whichPer),
                     font:{
                         size: 14
                     }
@@ -791,7 +795,7 @@ dataCopy.forEach(location => {
                 y: {
                   title: {
                     display: true,
-                    text: whichPer === 'percapita' ? `${chartText} per person` : chartText
+                    text: timelinePerTitle(chartText, whichPer)
                   },
                   ticks: {
                     font: {
@@ -828,7 +832,7 @@ dataCopy.forEach(location => {
                 plugins: {
                   title: {
                     display: true,
-                    text: (ctx) => whichPer === 'percapita' ? `${chartText} per person` : chartText,
+                    text: (ctx) => timelinePerTitle(chartText, whichPer),
                     font: {
                       size: 14 // Slightly smaller for mobile balance
                     }
@@ -865,7 +869,7 @@ dataCopy.forEach(location => {
                     stacked: true,
                     title: {
                       display: true,
-                      text: whichPer === 'percapita' ? `${chartText} per person` : chartText
+                      text: timelinePerTitle(chartText, whichPer)
 
                     },
                     ticks: {
@@ -1007,14 +1011,78 @@ dataCopy.forEach(location => {
     }
 }
 
+// The chart and map title for the Per Capita, Per Sq Mile or Totals choice
+function timelinePerTitle(chartText, whichPer) {
+    if (whichPer === 'percapita') return `${chartText} per person`;
+    if (whichPer === 'perarea') return `${chartText} per sq mile`;
+    return chartText;
+}
+
+// Land area in square miles by Data Commons geoId (country/USA, geoId/13 or geoId/13121), for Per Sq Mile.
+// From the SqMiles column of these files in info/data/map-filters/. Each file loads once.
+const TIMELINE_AREA_FILES = { country: 'countries-full.csv', state: 'us-states-full.csv', county: 'us-counties-full.csv' };
+const timelineAreaLoads = {};
+function loadTimelineAreaFile(scope) {
+    if (!timelineAreaLoads[scope]) {
+        timelineAreaLoads[scope] = fetch(localsitePath('info/data/map-filters/' + TIMELINE_AREA_FILES[scope]))
+            .then(response => {
+                if (!response.ok) throw new Error(response.status + ' ' + TIMELINE_AREA_FILES[scope]);
+                return response.text();
+            })
+            .then(csvText => {
+                const rows = parseCSV(csvText);
+                const headers = rows[0] || [];
+                return rows.slice(1).map(row => Object.fromEntries(headers.map((header, i) => [header.trim(), String(row[i] || '').trim()])));
+            })
+            .catch(error => {
+                delete timelineAreaLoads[scope]; // Tried again on the next chart
+                throw error;
+            });
+    }
+    return timelineAreaLoads[scope];
+}
+async function loadTimelineAreas(scope, geoValues) {
+    if (!TIMELINE_AREA_FILES[scope]) return {};
+    let rows;
+    try {
+        rows = await loadTimelineAreaFile(scope);
+    } catch (error) {
+        console.warn('Land areas did not load for Per Sq Mile:', error);
+        return {};
+    }
+    const stateIDs = (typeof localObject !== 'undefined' && localObject.us_stateIDs) || {}; // localsite/js/navigation.js
+    const areas = {};
+    rows.forEach(row => {
+        const sqMiles = Number(row.SqMiles);
+        if (!(sqMiles > 0)) return;
+        if (scope === 'country' && countryCodeMap[row.Country]) {
+            areas['country/' + countryCodeMap[row.Country]] = sqMiles;
+        } else if (scope === 'state') {
+            if (stateIDs[row.State]) areas['geoId/' + String(stateIDs[row.State]).padStart(2, '0')] = sqMiles;
+            areas['name:' + row.StateName] = sqMiles; // When navigation.js hasn't loaded the state IDs
+        } else if (scope === 'county' && row.FIPS) {
+            areas['geoId/' + row.FIPS.padStart(5, '0')] = sqMiles;
+        }
+    });
+    // By geoId only, for formatTimelineLocations()
+    const byGeoId = {};
+    Object.keys(geoValues || {}).forEach(geoId => {
+        const sqMiles = areas[geoId] || areas['name:' + geoValues[geoId].name];
+        if (sqMiles) byGeoId[geoId] = sqMiles;
+    });
+    return byGeoId;
+}
+
 // The locations with observations, as {geoId, name, observations: [{date (year), value}]}, for the years charted.
-// geoValues has each location's name by geoId. With whichPer percapita, each value is divided by that year's population.
-function formatTimelineLocations(geoValues, byEntity, populationData, whichPer) {
+// geoValues has each location's name by geoId. With whichPer percapita, each value is divided by that year's population,
+// and with perarea, by the location's land area in square miles (areas, from loadTimelineAreas()).
+function formatTimelineLocations(geoValues, byEntity, populationData, whichPer, areas) {
     const locations = [];
     for (const geoId in geoValues) {
         const observations = byEntity?.[geoId]?.orderedFacets?.[0]?.observations;
         if (!observations) continue;
         const popObservations = populationData[geoId]?.orderedFacets?.[0]?.observations;
+        const sqMiles = areas?.[geoId];
         locations.push({
             geoId: geoId,
             name: geoValues[geoId].name,
@@ -1026,6 +1094,8 @@ function formatTimelineLocations(geoValues, byEntity, populationData, whichPer) 
                 if (whichPer === 'percapita') {
                     const popObs = popObservations?.find(p => p.date === obs.date);
                     value = popObs && popObs.value ? value / popObs.value : null;
+                } else if (whichPer === 'perarea') {
+                    value = sqMiles ? value / sqMiles : null;
                 }
                 return { date: obs.date, value: value };
             })
@@ -1047,11 +1117,12 @@ async function loadTimelineMapCountries(mapData) {
     const names = {};
     Object.values(countryCodeMap).forEach(code => { names['country/' + code] = { name: code }; });
     const dcids = Object.keys(names);
-    const [data, population] = await Promise.all([
+    const [data, population, areas] = await Promise.all([
         fetchObservationsAppend(mapData.variable, dcids),
-        mapData.whichPer === 'percapita' ? fetchObservationsAppend('Count_Person', dcids) : null
+        mapData.whichPer === 'percapita' ? fetchObservationsAppend('Count_Person', dcids) : null,
+        mapData.whichPer === 'perarea' ? loadTimelineAreas('country', names) : null
     ]);
-    return formatTimelineLocations(names, data.byVariable[mapData.variable].byEntity, population ? population.byVariable['Count_Person'].byEntity : {}, mapData.whichPer);
+    return formatTimelineLocations(names, data.byVariable[mapData.variable].byEntity, population ? population.byVariable['Count_Person'].byEntity : {}, mapData.whichPer, areas);
 }
 function clearTimelineMap() {
     const toggle = document.getElementById('geomapChangeToggle');
@@ -1601,7 +1672,9 @@ function dcidSelectKey(dcidSelect) {
 // True for datasets that are already a ratio, such as a percent. The timeline page starts these on Totals rather than Per Capita.
 // Most of the sheet's tabs have no DataType, so the Title is also checked.
 function isPercentageDataset(title, dataType) {
-    return /^percent/i.test(String(dataType || '').trim()) || /\b(percent|percentage|proportion|share|rate)\b/i.test(title || '');
+    // Words run together, as in the placeholder from a DCID like UnemploymentRate_Person, are split first
+    const words = String(title || '').replace(/([a-z])([A-Z])/g, '$1 $2');
+    return /^percent/i.test(String(dataType || '').trim()) || /\b(percent|percentage|proportion|share|rate)\b/i.test(words);
 }
 
 // The sheet's usable rows as {dcid, title, startYear, percentage, scopes}, or null when a required column is missing.
@@ -1793,8 +1866,9 @@ function generateTable(tableData) {
 
 // CSV Parsing function to handle quoted commas
 function parseCSV(csvText) {
-    // Split rows by newlines
-    const rows = csvText.split('\n').map(row => {
+    // Split rows by newlines. Blank lines, such as after a final newline, are skipped: on an empty row the regex below
+    // matches nothing over and over at the start, and the loop wouldn't end.
+    const rows = csvText.split('\n').filter(row => row.trim() !== '').map(row => {
         // Use a regular expression to handle commas inside quotes
         const regex = /(?:,|\r?\n|^)(?:"([^"]*)"|([^",]*))/g;
         const columns = [];

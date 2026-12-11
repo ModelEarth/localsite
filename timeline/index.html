@@ -33,24 +33,34 @@ function getStoredWhichPerOption() {
     return null;
 }
 // Per Capita is the default. Reports that can't be divided by population (PER_CAPITA_UNAVAILABLE_GOALS) and datasets that
-// are already percentages (isPercentageDataset() in earthscape.js) start on Totals, and the next report goes back to the
-// visitor's choice, or Per Capita. Population per person is a flat line. Per Capita can still be clicked for these,
-// and stays until another dataset is chosen. Health hides these options.
+// are already percentages or rates (isPercentageDataset() in earthscape.js) start on Totals, and the next report goes back to the
+// visitor's choice, or Per Capita. Population per person is a flat line. Per Capita can still be clicked for Population,
+// and stays until another dataset is chosen. Rates and percentages hide Per Capita, and keep Per Sq Mile and Totals.
+// Health hides these options.
 const PER_CAPITA_UNAVAILABLE_GOALS = ['population', 'health'];
-function startsOnTotals() {
-    const select = document.getElementById('chartVariable');
-    return PER_CAPITA_UNAVAILABLE_GOALS.includes(getHash().goal) || select?.selectedOptions[0]?.dataset.percentage === 'true';
+function isRateDataset() {
+    return document.getElementById('chartVariable')?.selectedOptions[0]?.dataset.percentage === 'true';
 }
-// Sets Per Capita or Totals once for each dataset, so a choice made since then isn't undone by a redraw or hash change
+function startsOnTotals() {
+    return PER_CAPITA_UNAVAILABLE_GOALS.includes(getHash().goal) || isRateDataset();
+}
+// Sets Per Capita, Per Sq Mile or Totals once for each dataset, so a choice made since then isn't undone by a redraw or hash change
 let whichPerAppliedFor = null;
 function applyWhichPerDefault() {
+    const rate = isRateDataset();
+    const perCapita = document.querySelector('input[name="whichPer"][value="percapita"]');
+    if (!perCapita) return;
+    perCapita.closest('label').style.display = rate ? 'none' : '';
     const totals = startsOnTotals();
     const dataset = (getHash().goal || '') + '|' + (document.getElementById('chartVariable')?.value || '') + '|' + totals;
     const choice = totals ? 'totals' : (getStoredWhichPerOption() || 'percapita');
-    const radio = document.querySelector(`input[name="whichPer"][value="${choice}"]`);
-    if (!radio || dataset === whichPerAppliedFor) return;
-    whichPerAppliedFor = dataset;
-    radio.checked = true;
+    if (dataset !== whichPerAppliedFor) {
+        whichPerAppliedFor = dataset;
+        document.querySelector(`input[name="whichPer"][value="${choice}"]`).checked = true;
+    }
+    if (rate && perCapita.checked) { // Hidden, so the chart shows Totals
+        document.querySelector('input[name="whichPer"][value="totals"]').checked = true;
+    }
 }
 
 function applyPerCapitaGoalSettings() {
@@ -938,11 +948,9 @@ p.set('rs_dcid', list.join(','));
         </div>
 
         <div id="perCapitaOptions" style="float:right">
-            <label> <input value="percapita" type="radio" name="whichPer" checked />Per Capita </label>
+            <label class="whichPer-percapita"> <input value="percapita" type="radio" name="whichPer" checked />Per Capita </label>
+            <label> <input value="perarea" type="radio" name="whichPer" />Per Sq Mile </label>
             <label> <input value="totals" type="radio" name="whichPer" />Totals </label>
-            <!--
-            <label> <input value="perarea" type="radio" name="whichPer" />Per Area </label>
-            -->
         </div>
 
         <!-- Chart Size Controls -->
