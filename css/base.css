@@ -3122,6 +3122,14 @@ input:checked + .slider:before {
 #readmeDiv tr:last-child td, .mdTable tr:last-child td {
   border-bottom: 0px solid #ddd;
 }
+/* A blank #readmeDiv (no README loaded, or an empty one) takes no space: neither its own padding and margin (as on
+   .card) nor those of the .card and .contentpadding holding it, when it is all they hold, besides scripts. Holders
+   with anything else in them stay. The space returns as soon as the README's text arrives. */
+#readmeDiv:empty,
+.card:has(#readmeDiv:empty):not(:has(:not(#readmeDiv, script, style))),
+.contentpadding:has(#readmeDiv:empty):not(:has(:not(#readmeDiv, .card, script, style))) {
+  display: none !important;
+}
 .large-list {
   font-size: 16px;
 }

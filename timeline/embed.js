@@ -1,6 +1,6 @@
 // Shared timeline embed: the Data Commons goal timeline from localsite/timeline/, for other pages.
 // Used by project/goals/world/water/ and the home page. localsite/timeline/ has its own full copy,
-// with the scope links, date range, chart size controls and RealityStream button.
+// with the date range, chart size controls and RealityStream button.
 //
 // Add a holder and this script after it. localsite.js has to be loaded first.
 //   <div id="timelineEmbed" data-goal="water"></div>
@@ -50,9 +50,17 @@
     ];
 
     const STYLE = `
-#timelineEmbed .timeline-embed-nav { margin-bottom: 8px; font-family: Arial, sans-serif; }
-#timelineEmbed .timeline-embed-nav a { margin: 0 2px; text-decoration: none; }
-#timelineEmbed .timeline-embed-nav b { margin: 0 2px; }
+/* The goals as tabs across the top (updateGoalNav), the current one bold and underlined, over a line the width of the embed */
+#timelineEmbed .timeline-embed-nav {
+  display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 12px; font-family: Arial, sans-serif;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.35);
+}
+#timelineEmbed .timeline-embed-tab {
+  padding: 7px 13px 6px; margin-bottom: -1px; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0;
+  color: inherit; opacity: 0.75; text-decoration: none; font-size: 15px; white-space: nowrap;
+}
+#timelineEmbed a.timeline-embed-tab:hover { opacity: 1; background: rgba(127, 127, 127, 0.15); }
+#timelineEmbed .timeline-embed-tab[aria-current] { opacity: 1; font-weight: bold; border-bottom-color: #3b9ae1; }
 #timelineEmbed .chart-controls { display: flex; flex-wrap: wrap; gap: 10px; }
 #timelineEmbed #chartVariable { max-width: 380px; }
 #timelineEmbed .timeline-embed-choices { overflow: auto; margin: 10px 0 4px; }
@@ -72,7 +80,7 @@
 .dark #timelineEmbed .timeline-loading-overlay .loading-text { background: #333; color: #9ca3af; }
 body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
 @media (max-width: 768px) {
-  #timelineEmbed #chartVariable, #timelineEmbed #entityId { width: 100%; max-width: 100%; }
+  #timelineEmbed #chartVariable, #timelineEmbed #timelineScope, #timelineEmbed #entityId { width: 100%; max-width: 100%; }
   #timelineEmbed .whichLinesHolder, #timelineEmbed #perCapitaOptions { float: none; margin-bottom: 8px; }
 }
 `;
@@ -81,9 +89,10 @@ body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
 
     holder.innerHTML = `
 <style>${STYLE}</style>
-<div class="timeline-embed-nav"></div>
+<nav class="timeline-embed-nav" aria-label="Goals"></nav>
 <div class="chart-controls">
   <select id="chartVariable"></select>
+  <!-- The scope menu (#timelineScope) goes here, added by updateTimelineScopeSelect() in localsite/js/earthscape.js -->
   <select id="entityId" style="display:none">
     <option>State...</option>
     ${STATES.map(([fips, abbr, name]) => `<option value="geoId/${fips}" data-state="${abbr}">${name}</option>`).join('')}
@@ -121,9 +130,9 @@ body.timeline-loading #timelineEmbed .timeline-loading-overlay { opacity: 1; }
         const nav = holder.querySelector('.timeline-embed-nav');
         const currentGoal = getHash().goal || 'air';
         nav.innerHTML = GOALS.map(goal => goal.goal === currentGoal
-            ? `<b>${goal.name}</b>`
-            : `<a href="#goal=${goal.goal}" class="timeline-link">${goal.name}</a>`
-        ).join(' | ');
+            ? `<span class="timeline-embed-tab" aria-current="page">${goal.name}</span>`
+            : `<a href="#goal=${goal.goal}" class="timeline-embed-tab">${goal.name}</a>`
+        ).join('');
     }
 
     // Per Capita, Per Sq Mile or Totals, as on localsite/timeline/.

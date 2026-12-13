@@ -1432,7 +1432,16 @@ function refreshTimeline() {
     }
     let chartVariableSelect = document.getElementById('chartVariable');        
     let chartVariable = chartVariableSelect.options[chartVariableSelect.selectedIndex].value;
+    // The dataset menu lists all the goal's datasets. One this scope doesn't offer moves the timeline to the nearest scope
+    // that does, whose list loads with the dataset still chosen (fillDcidSelectFromCsv() keeps the hash's features.dcid).
+    const offered = timelineScopesOf(chartVariableSelect.options[chartVariableSelect.selectedIndex]);
+    if (offered.length && !offered.includes(String(scope).toLowerCase())) {
+        document.body.classList.remove('timeline-loading');
+        goHash({"scope": nearestTimelineScope(scope, offered), "features.dcid": chartVariable});
+        return;
+    }
     updateTimelineHash({"scope":scope,"features.dcid":chartVariable}); // Used by refreshTimeline()
+    updateTimelineScopeSelect(); // The scopes this dataset offers
 
             let showAll = document.querySelector('input[name="whichLines"]:checked').value;
             if(!showAll) {showAll = 'showTop5';}
@@ -1602,7 +1611,7 @@ async function updateDcidSelectFromSheet(scope) {
     if (!keepScope && goScopeForHashDcid(csvText, scope)) return;
 
     if (!fillDcidSelectFromCsv(dcidSelect, csvText, scope)) {
-        alert("No datasets in the Google Sheet for scope \"" + String(scope).trim().toLowerCase() + "\" with the goal \"" + hash.goal + "\"");
+        alert("No datasets in the Google Sheet for the goal \"" + hash.goal + "\"");
         return;
     }
     // Redraw when the sheet's choice, Title or StartYear differs from what was charted. Data Commons responses are reused from fetchJsonCached().
@@ -1711,11 +1720,20 @@ function findScopeForHashDcid(csvText, scope) {
     const hashDcid = getHash().features?.dcid; // getHash() nests dotted keys
     if (!hashDcid) return null;
     const served = (getSheetDatasets(csvText) || []).filter(dataset => dataset.dcid === hashDcid).flatMap(dataset => dataset.scopes);
-    const currentScope = String(scope).trim().toLowerCase();
-    if (served.includes(currentScope)) return null;
-    const index = timelineScopeOrder.indexOf(currentScope);
+    if (served.includes(String(scope).trim().toLowerCase())) return null;
+    return nearestTimelineScope(scope, served);
+}
+// Of the scopes a dataset is offered for, the one to go to from scope: the more local scopes first, then the broader
+// ones, nearest first. Only scopes the timeline charts (timelineChartScopes). Null when there's none.
+function nearestTimelineScope(scope, served) {
+    const index = timelineScopeOrder.indexOf(String(scope).trim().toLowerCase());
     const nextScopes = timelineScopeOrder.slice(index + 1).concat(timelineScopeOrder.slice(0, Math.max(index, 0)).reverse());
     return nextScopes.find(next => timelineChartScopes.includes(next) && served.includes(next)) || null;
+}
+// The scopes the timeline charts for a #chartVariable option (its data-scopes, from the sheet). Empty until the sheet's list
+// has loaded, for the placeholder option.
+function timelineScopesOf(option) {
+    return String(option?.dataset.scopes || '').split(',').filter(scope => timelineChartScopes.includes(scope));
 }
 // Switches the hash to the scope found above, which loads that scope's list. Returns true when it switched.
 // The URL is replaced, so the Back button doesn't return to the scope without the dataset.
@@ -1727,7 +1745,7 @@ function goScopeForHashDcid(csvText, scope) {
     return true;
 }
 
-// For the scope links. Goes to the scope even when it doesn't offer the current dataset, so every scope stays reachable.
+// For the scope menu (updateTimelineScopeSelect). Goes to the scope even when it doesn't offer the current dataset, so every scope stays reachable.
 let timelineScopePicked = false; // True only while goHash() runs its hashChangeEvent handlers
 function goTimelineScope(scope) {
     timelineScopePicked = true;
@@ -1736,6 +1754,46 @@ function goTimelineScope(scope) {
     } finally {
         timelineScopePicked = false;
     }
+}
+
+// The scope menu (#timelineScope), added after #chartVariable on localsite/timeline/ and in timeline/embed.js. It lists
+// the scopes the selected dataset has in the goal's Google Sheet (its Scope column, kept on each option as data-scopes),
+// with the hash's scope selected, so it changes with each #chartVariable choice. Picking one goes there with
+// goTimelineScope(), and the dataset stays (fillDcidSelectFromCsv() keeps the hash's features.dcid). A dataset with one
+// scope shows its name instead (#timelineScopeName), with no menu. Zip codes aren't charted yet (timelineChartScopes).
+const timelineScopeNames = { country: 'International', state: 'States', county: 'Counties', zip: 'Zip Codes' };
+function updateTimelineScopeSelect() {
+    const dcidSelect = document.getElementById('chartVariable');
+    if (!dcidSelect || typeof getHash !== 'function') return;
+    let select = document.getElementById('timelineScope');
+    let name = document.getElementById('timelineScopeName');
+    if (!select) {
+        select = document.createElement('select');
+        select.id = 'timelineScope';
+        select.title = 'Scope: the places charted';
+        select.setAttribute('aria-label', 'Scope');
+        select.addEventListener('change', () => goTimelineScope(select.value));
+        name = document.createElement('span');
+        name.id = 'timelineScopeName';
+        name.style.alignSelf = 'center';
+        dcidSelect.after(select, name);
+    }
+    const current = String(getHash().scope || 'country').toLowerCase();
+    const offered = timelineScopesOf(dcidSelect.selectedOptions[0]);
+    // The hash's scope too, while it's moving to one the dataset offers
+    const scopes = timelineScopeOrder.filter(scope => scope === current || offered.includes(scope));
+    const label = (scope) => timelineScopeNames[scope] || scope;
+    select.replaceChildren(...scopes.map(scope => new Option(label(scope), scope)));
+    select.value = current;
+    select.hidden = scopes.length < 2;
+    name.hidden = scopes.length > 1;
+    name.textContent = label(current);
+}
+if (typeof document !== 'undefined') {
+    // A scope changed in the hash shows in the menu right away, before the scope's list loads
+    document.addEventListener('hashChangeEvent', () => {
+        if (document.getElementById('timelineScope')) updateTimelineScopeSelect();
+    });
 }
 
 // For a features.dcid changed in the hash while the scope and goal stay the same.
@@ -1754,16 +1812,25 @@ function updateDcidFromHash() {
     }
 }
 
-// Fill the #chartVariable dropdown with the sheet rows for a scope. Returns false when the sheet has none.
-// Keeps the features.dcid from the URL hash when this scope offers it, else selects the first option.
+// Fill the #chartVariable dropdown with all the goal's datasets in the sheet. Returns false when the sheet has none.
+// Keeps the features.dcid from the URL hash, else selects the first dataset the scope offers.
 function fillDcidSelectFromCsv(dcidSelect, csvText, scope) {
     const hash = getHash();
     const datasets = getSheetDatasets(csvText);
     if (!datasets) return false;
 
     const normalizedScope = String(scope).trim().toLowerCase();
-    const filteredOptions = datasets.filter(dataset => dataset.scopes.includes(normalizedScope));
-    console.log("Google Sheet options for scope " + normalizedScope + ":", filteredOptions.length);
+    // All the goal's datasets, each once, with the scopes of its rows together. Choosing one this scope doesn't offer
+    // moves to a scope that does (refreshTimeline()).
+    const byDcid = new Map();
+    // Not those with no scope the timeline charts, such as census block groups only.
+    datasets.filter(dataset => dataset.scopes.some(scope => timelineChartScopes.includes(scope))).forEach(dataset => {
+        const seen = byDcid.get(dataset.dcid);
+        if (seen) seen.scopes = [...new Set(seen.scopes.concat(dataset.scopes))];
+        else byDcid.set(dataset.dcid, { ...dataset, scopes: dataset.scopes.slice() });
+    });
+    const filteredOptions = [...byDcid.values()];
+    console.log("Google Sheet options for goal " + (hash.goal || 'air') + ":", filteredOptions.length);
 
     // TO DO: Apply based on incoming Google Sheet rows
     if (hash.goal == "health" || hash.goal == "water") {
@@ -1772,7 +1839,7 @@ function fillDcidSelectFromCsv(dcidSelect, csvText, scope) {
         updateScopeOptions(["country","state","county"]); // TO DO: Zip not yet activated, add to function
     }
     if (filteredOptions.length === 0) {
-        console.warn("No options matched the provided scope:", normalizedScope);
+        console.warn("No datasets in the Google Sheet for the goal:", hash.goal);
         return false;
     }
 
@@ -1781,6 +1848,7 @@ function fillDcidSelectFromCsv(dcidSelect, csvText, scope) {
         const opt = document.createElement('option');
         opt.value = dataset.dcid;
         opt.text = dataset.title;
+        opt.dataset.scopes = dataset.scopes.join(','); // The scopes it's offered for, listed in the scope menu
         if (dataset.startYear) {
             opt.dataset.startYear = dataset.startYear;
         }
@@ -1790,10 +1858,13 @@ function fillDcidSelectFromCsv(dcidSelect, csvText, scope) {
         dcidSelect.add(opt);
     });
 
+    // The hash's features.dcid, else the first dataset this scope offers, else the first, which moves to its scope
     const hashDcid = hash.features?.dcid; // getHash() nests dotted keys
     const hasHashDcid = hashDcid && Array.from(dcidSelect.options).some(opt => opt.value === hashDcid);
-    dcidSelect.value = hasHashDcid ? hashDcid : dcidSelect.options[0].value;
+    const inScope = filteredOptions.find(dataset => dataset.scopes.includes(normalizedScope));
+    dcidSelect.value = hasHashDcid ? hashDcid : (inScope || filteredOptions[0]).dcid;
     updateTimelineMinYearFromSelect(dcidSelect);
+    updateTimelineScopeSelect();
     return true;
 }
 
