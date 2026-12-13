@@ -8814,7 +8814,7 @@ function applyNavigation() { // Waits for localsite.js 'localStart' variable so 
                 let prependTo = "#side-nav-fixed";
                 // Includes listColumnElement with #listcolumn
                 $(prependTo).append("<div id='main-nav' class='main-nav pagecolumn noprint sidecolumnLeft pagecolumnLow liteDiv' style='display:none; min-height:300px'><div class='hideSide main-nav-close-btn nav-x' style='position:absolute;right:8px;top:8px;z-index:1;margin-top:0px'>✕</div><div class='navcolumnBar'></div><div class='main-nav-scroll'><div id='navcolumnTitle' class='maincat' style='display:none'></div><div id='listLeft'></div><div id='cloneLeftTarget'></div></div></div>" + listColumnElement); //  listColumnElement will be blank if already applied above.
-                $("#mapFilters").prependTo($("#main-layout"));
+                $("#mapFilters").prependTo(document.querySelector("#datascape.pageDatascape") || $("#main-layout")); // A page's own place for them stays
             } else {
                 // TODO - change to fixed when side reaches top of page
                 console.log("navigation.js report: main-nav already exists")

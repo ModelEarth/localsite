@@ -1733,7 +1733,8 @@ function loadLocalTemplate() {
         if (param.showstates != "false") {
             $("#geoviewSelectHolder").show();
         }
-        $("#mapFilters").prependTo("#main-content");
+        // A page's own place for the map filters (#datascape.pageDatascape), such as under its own header, keeps them
+        $("#mapFilters").prependTo(document.querySelector("#datascape.pageDatascape") || "#main-content");
         // Move back up to top. Used when header.html loads search-filters later (when clicking search icon)
         $("#main-header").insertBefore("#main-container");
         //$("#headerbaroffset").prependTo("#main-container");
@@ -3337,7 +3338,9 @@ function placeFilterToggle() {
   if (stack && toggle.parentElement !== stack) {
     if (!inStack) {
       var next = toggle.nextSibling === filterCloseX ? filterCloseX.nextSibling : toggle.nextSibling;
-      filterToggleHome = { parent: toggle.parentElement, next: next, menuParent: menu && menu.parentElement, menuNext: menu && menu.nextSibling };
+      // A menu lifted to <body> while open (liftFilterMenuWhileOpen()) comes from #fullscreen
+      var menuLifted = menu && menu.classList.contains('filterMenuLifted');
+      filterToggleHome = { parent: toggle.parentElement, next: next, menuParent: menu && (menuLifted ? document.getElementById('fullscreen') : menu.parentElement), menuNext: menu && (menuLifted ? null : menu.nextSibling) };
     }
     stack.insertBefore(toggle, stack.firstChild);
     if (menu) stack.appendChild(menu);
@@ -3416,6 +3419,9 @@ function addLoneFilterToggle() {
     return document.getElementById('filterFieldToggleHolder') || document.getElementById('filterFieldContent');
   };
   if (hasFilters()) return;
+  // Without the header (showheader=false, as on project/goals/world/energy), navigation.js, which answers the toggle and
+  // opens the location panels from its menu, waits for the toggle's first use (loadNavigationOnDemand())
+  var onDemand = param.showheader == "false" && param.showsearch != "true";
   fetch(localsitePath('map/filter.html')).then(function(response) { return response.text(); }).then(function(html) {
     var home = document.getElementById('fullscreen') || document.getElementById('headerIcons');
     if (hasFilters() || !home) return;
@@ -3428,6 +3434,17 @@ function addLoneFilterToggle() {
     if (menu) {
       menu.classList.add('filterToggleLone');
       home.appendChild(menu);
+      liftFilterMenuWhileOpen(menu);
+    }
+    if (onDemand) {
+      // A hash that opens a location panel or app (#geoview=countries, after a reload) loads it now
+      var hash = getHash();
+      if (hash.geoview || hash.appview) loadNavigationOnDemand();
+      toggle.addEventListener('click', function(e) {
+        if (typeof refreshFilterToggleIcon === 'function') return; // navigation.js answers it
+        e.stopPropagation();
+        loadNavigationOnDemand().then(function() { toggle.click(); });
+      });
     }
     placeFilterCloseX();
     if (restackEarthControls) restackEarthControls();
@@ -3441,6 +3458,77 @@ function addLoneFilterToggle() {
 }
 if (document.readyState === 'complete') addLoneFilterToggle();
 else window.addEventListener('load', addLoneFilterToggle);
+// On a page without the header (showheader=false), the search filters' toggle loads navigation.js when first used, as
+// a page with the header does from its start (the full site's start below), so the toggle's menu and the location
+// panels it opens work. The header stays hidden (html.navigationOnDemand, base.css). The map filters and panels go in
+// the page's own #datascape when it has one (<div id="datascape" class="pageDatascape">), such as a placeholder under
+// its own header (project/goals/world/energy's .page-head), else at the top of the page. Resolves once navigation.js answers the toggle and its template
+// (info/template-main.html, which moves the page into #main-content) is on the page, or after 10 seconds.
+var navigationOnDemand = null;
+function loadNavigationOnDemand() {
+  if (navigationOnDemand) return navigationOnDemand;
+  navigationOnDemand = new Promise(function(resolve) {
+    document.documentElement.classList.add('navigationOnDemand');
+    param.showsearch = "true"; // navigation.js then loads its template (loadLocalTemplate()), with the map filters
+    includeCSS3(theroot + 'css/map.css', theroot);
+    loadSearchFilterCss();
+    includeCSS3(theroot + 'css/leaflet.icon-material.css', theroot);
+    loadScript(theroot + 'js/impact-sets.js');
+    loadScript(theroot + 'js/navigation.js', function() {
+      loadLeafletAndMapFilters();
+      var tries = 0;
+      (function ready() {
+        if ((typeof refreshFilterToggleIcon === 'function' && document.getElementById('templateLoaded')) || ++tries > 100) {
+          requestAnimationFrame(resolve);
+        }
+        else setTimeout(ready, 100);
+      })();
+    });
+  });
+  return navigationOnDemand;
+}
+// The toggle's menu in #fullscreen opens over the page's floating panels, such as the timeline's legend
+// (#floating-legend, fixed at z-index 999). #fullscreen is a layer of its own (the voice widget isolates it), which no
+// z-index inside it gets above, so while open the menu goes to <body>, beside its toggle (.filterMenuLifted), and back
+// once it closes. It follows the toggle each frame while open, as the page's layout can still move it (a header
+// arriving, a scroll bar, the location panel). A menu in a map's stack of controls stays there.
+function liftFilterMenuWhileOpen(menu) {
+  var home = null;
+  var place = function() {
+    if (!home) return;
+    if (menu.parentElement !== document.body) { // Moved while open: into a map's stack it stays, else back to <body>
+      if (menu.parentElement && menu.parentElement.matches('.earth-zoom-controls, .mapControlStack')) return putBack();
+      document.body.appendChild(menu);
+    }
+    var toggle = document.getElementById('filterFieldToggleHolder');
+    if (toggle) {
+      var t = toggle.getBoundingClientRect();
+      var top = (t.top + window.scrollY) + 'px', right = (document.documentElement.clientWidth - t.left - window.scrollX + 8) + 'px';
+      if (menu.style.top !== top) menu.style.top = top;
+      if (menu.style.right !== right) menu.style.right = right;
+    }
+    requestAnimationFrame(place);
+  };
+  var putBack = function() {
+    menu.classList.remove('filterMenuLifted');
+    menu.style.top = menu.style.right = '';
+    if (!menu.parentElement || !menu.parentElement.matches('.earth-zoom-controls, .mapControlStack')) {
+      home.parent.insertBefore(menu, home.next && home.next.parentNode === home.parent ? home.next : null);
+    }
+    home = null;
+  };
+  new MutationObserver(function() {
+    var open = menu.style.display !== 'none';
+    if (open && !home && menu.parentElement && menu.parentElement.id === 'fullscreen') {
+      home = { parent: menu.parentElement, next: menu.nextSibling };
+      menu.classList.add('filterMenuLifted');
+      document.body.appendChild(menu);
+      place();
+    } else if (home && !open) {
+      putBack();
+    }
+  }).observe(menu, { attributes: true, attributeFilter: ['style'] });
+}
 
 // A page's own Leaflet map (profile/trade/advantage, profile/trade/map and its state.html) takes the Earth map's stack of
 // controls in its upper right (.mapControlStack, base.css) in place of Leaflet's zoom buttons: zoom in and out, then a

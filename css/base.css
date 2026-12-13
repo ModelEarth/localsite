@@ -3995,6 +3995,11 @@ html:has(#rightIcons > #filterFieldToggleHolder:hover, #filterFieldToggleInHeade
     top: 22px;
     right: 60px;
 }
+/* A page without the header (showheader=false) whose search filters' toggle loaded navigation.js
+   (loadNavigationOnDemand() in localsite.js) keeps the header hidden, as navigation.js shows it again as the page scrolls */
+html.navigationOnDemand #main-header {
+    display: none !important;
+}
 html.locationFilterOpen #fullscreen > #filterFieldToggleHolder { right: 60px; }
 html.locationFilterOpen #fullscreen > #filterFieldMenu { right: 100px; }
 html #fullscreen.fullscreen-fixed > #filterFieldToggleHolder,
