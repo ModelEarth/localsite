@@ -3630,9 +3630,10 @@ function agentsLocal() {
   var dev = typeof Cookies !== 'undefined' && Cookies.get('devmode') == 'dev';
   return location.hostname.indexOf('localhost') >= 0 || location.hostname == '127.0.0.1' || view || dev || agentsBackend();
 }
-// The sites the CloudRoot Worker serves (routes in worker/wrangler.toml), whose /api/voice-chat answers the voice widget
-// and the talk circle. Elsewhere, the talk circle links to cloud.model.earth (engine/js/talk-circle.js showLinks).
-var AGENTS_BACKEND_HOSTS = ['cloud.model.earth', 'neighborhood.org'];
+// The sites whose Worker answers /api/voice-chat for the voice widget and the talk circle: the CloudRoot Worker's
+// (routes in CloudRoot's worker/wrangler.toml) and the DreamStudio Worker's (routes in dreamstudio's worker/wrangler.toml).
+// Elsewhere, the talk circle links to cloud.model.earth (engine/js/talk-circle.js showLinks).
+var AGENTS_BACKEND_HOSTS = ['cloud.model.earth', 'neighborhood.org', 'dreamstudio.com', 'membercommons.org'];
 function agentsBackend() {
   var host = location.hostname.replace(/^www\./, '');
   return AGENTS_BACKEND_HOSTS.indexOf(host) >= 0;
