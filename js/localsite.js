@@ -1178,6 +1178,11 @@ function getHashOnly() {
       let value = keyValue.slice(1).join('=');
       // Replace "%26" with "&" in the value
       value = value.replace(/%26/g, '&');
+
+      // Reserved names aren't hash keys
+      if (key.split('.').some(function(k) { return ['__proto__', 'constructor', 'prototype'].includes(k); })) {
+        return;
+      }
       
       // Handle nested object structure for any dotted keys
       if (key.includes('.')) {
@@ -6013,6 +6018,8 @@ waitForElm('#goatIcons .darkModeToggle').then(updateDarkModeToggles); // once th
 // It links to the Desktop Port saved in Settings. With no port saved, it links to localhost:8880
 // when that site responds. The result is remembered for an hour (localStorage desktopPortCheck), so pages don't
 // re-check it each time. Choosing Dev in Settings clears it and checks again, for a Desktop site started since.
+// On http://[shortcut].localhost/ pages with no port saved, it links to http://localhost/, the list of local sites
+// from the proxy that serves them (desktop/localhost.mjs).
 var DEFAULT_DESKTOP_PORT = "8880";
 var DESKTOP_CHECK_STORAGE_KEY = 'desktopPortCheck';
 var DESKTOP_CHECK_MAX_AGE = 60 * 60 * 1000; // 1 hour
@@ -6034,7 +6041,7 @@ function isDesktopPort(port) {
   return /^\d{4}$/.test(port || "");
 }
 function isLocalhostPage() {
-  return location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  return location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname.endsWith('.localhost');
 }
 function savedDesktopPort() {
   return (typeof Cookies != 'undefined' && Cookies.get('desktopPort')) || "";
@@ -6059,6 +6066,7 @@ function setDesktopPort(port) {
   }
   if (!isLocalhostPage()) { showLinks(""); return; }
   if (isDesktopPort(port)) { showLinks(port); return; } // A saved port is used without checking it
+  if (location.hostname.endsWith('.localhost') && !location.port) { showLinks("80"); return; } // http://localhost/
   showLinks("");
   if (location.port === DEFAULT_DESKTOP_PORT) { showLinks(DEFAULT_DESKTOP_PORT); return; } // This page is on it
   if (!_desktopDefaultCheck) {
