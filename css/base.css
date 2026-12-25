@@ -373,6 +373,11 @@ html:not(.material-icons-loaded) .material-icons {
   .hideNarrow {display:none;} /* Not activated when rightSideTabs displayed */
   .showMobile {display:inline-block !important;}
 }
+/* Full screen icons stay when the page is narrow but the screen is wide, such as in an iframe.
+   device-width is the screen's width, where max-width above is the iframe's. */
+@media (min-device-width: 801px) {
+  .hideNarrow:has(> .reduceFromFullscreen) {display:block;}
+}
 @media (max-width: 880px) {
   #upIconTrayText {display:none;}
 }

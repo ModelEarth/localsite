@@ -2213,6 +2213,13 @@ loadScript(theroot + 'js/jquery.min.js', function(results) {
       $(document).on("click", ".expandToFullscreen, .reduceFromFullscreen", function(event) {
         toggleFullScreen(false);
       });
+      // Match the icon to the actual full screen state, since Esc leaves full screen without a click and a request can be refused.
+      // toggleFullScreen uses webkitRequestFullScreen, for which Chrome sends the webkit events.
+      $(document).on("fullscreenchange webkitfullscreenchange fullscreenerror webkitfullscreenerror", function() {
+        const isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        $('.expandToFullscreen').toggle(!isFullscreen);
+        $('.reduceFromFullscreen').toggle(isFullscreen);
+      });
       $(document).on("click", ".showSearch", function(event) {
         showSearchFilter();
         if (typeof goHashNoHistory === 'function') {
