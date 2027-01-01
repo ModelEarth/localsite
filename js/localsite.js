@@ -5840,6 +5840,65 @@ const cvStylelookThemes = [
   'pumpkin',
   'striking'
 ];
+// The styles listed in Settings (#stylelook), on css/themes (#typographySelect) and in the family tree's settings.
+window.localsiteStylelookMenu = [
+    { type: "option", settingsValue: "base", settingsLabel: "Base", typographyValue: "base", typographyLabel: "Base Style" },
+    { type: "option", settingsValue: "notion", settingsLabel: "Notion", typographyValue: "notion", typographyLabel: "Notion Style" },
+    { type: "option", settingsValue: "claude", settingsLabel: "Claude", typographyValue: "claude", typographyLabel: "Claude Style" },
+    { type: "option", settingsValue: "xai", settingsLabel: "SpaceXSI", typographyValue: "xai", typographyLabel: "SpaceXSI Style" },
+    { type: "option", settingsValue: "openai", settingsLabel: "OpenAI", typographyValue: "openai", typographyLabel: "OpenAI Style" },
+    { type: "option", settingsValue: "georgia", settingsLabel: "Georgia", typographyValue: "georgia", typographyLabel: "Georgia Style" },
+    { type: "option", settingsValue: "maestro", settingsLabel: "Maestro", typographyValue: "maestro", typographyLabel: "Maestro Style" },
+    { type: "divider", settingsLabel: "── CV Themes ──", typographyLabel: "──────── CV Themes ────────" },
+    { type: "option", settingsValue: "elegant", settingsLabel: "Elegant", typographyValue: "elegant", typographyLabel: "Surfer Style" },
+    { type: "option", settingsValue: "macchiato", settingsLabel: "Macchiato", typographyValue: "macchiato", typographyLabel: "Macchiato Style" }
+];
+function normalizeSharedStylelookValue(value, fallbackValue) {
+    return value || fallbackValue;
+}
+window.populateStylelookSelect = function(selectElement, mode) {
+    if (!selectElement || !window.localsiteStylelookMenu) {
+        return;
+    }
+
+    const isTypography = mode == "typography";
+    const selectedValue = isTypography
+        ? normalizeSharedStylelookValue(selectElement.value, "")
+        : normalizeSharedStylelookValue(selectElement.value, "base");
+
+    selectElement.innerHTML = "";
+
+    window.localsiteStylelookMenu.forEach(function(item) {
+        const value = isTypography ? item.typographyValue : item.settingsValue;
+        const label = isTypography ? item.typographyLabel : item.settingsLabel;
+
+        if (item.type == "divider") {
+            if (!label) {
+                return;
+            }
+            const option = document.createElement("option");
+            option.disabled = true;
+            option.textContent = label;
+            selectElement.appendChild(option);
+            return;
+        }
+
+        if (value === null || label === null) {
+            return;
+        }
+
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        selectElement.appendChild(option);
+    });
+
+    selectElement.value = selectedValue;
+    if (selectElement.value !== selectedValue) {
+        const fallbackValue = isTypography ? "georgia" : "base";
+        selectElement.value = fallbackValue;
+    }
+};
 function normalizeStylelookValue(styleLook) {
     return styleLook;
 }

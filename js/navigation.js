@@ -25,64 +25,7 @@ if(typeof localObject.geo == 'undefined') { localObject.geo = []; } // Holds cou
 localObject.us_stateIDs = {AL:1,AK:2,AZ:4,AR:5,CA:6,CO:8,CT:9,DE:10,FL:12,GA:13,HI:15,ID:16,IL:17,IN:18,IA:19,KS:20,KY:21,LA:22,ME:23,MD:24,MA:25,MI:26,MN:27,MS:28,MO:29,MT:30,NE:31,NV:32,NH:33,NJ:34,NM:35,NY:36,NC:37,ND:38,OH:39,OK:40,OR:41,PA:42,RI:44,SC:45,SD:46,TN:47,TX:48,UT:49,VT:50,VA:51,WA:53,WV:54,WI:55,WY:56,AS:60,GU:66,MP:69,PR:72,VI:78};
 // Later: localObject.stateZipsLoaded
 
-window.localsiteStylelookMenu = [
-    { type: "option", settingsValue: "base", settingsLabel: "Base", typographyValue: "base", typographyLabel: "Base Style" },
-    { type: "option", settingsValue: "notion", settingsLabel: "Notion", typographyValue: "notion", typographyLabel: "Notion Style" },
-    { type: "option", settingsValue: "claude", settingsLabel: "Claude", typographyValue: "claude", typographyLabel: "Claude Style" },
-    { type: "option", settingsValue: "xai", settingsLabel: "SpaceXSI", typographyValue: "xai", typographyLabel: "SpaceXSI Style" },
-    { type: "option", settingsValue: "openai", settingsLabel: "OpenAI", typographyValue: "openai", typographyLabel: "OpenAI Style" },
-    { type: "option", settingsValue: "georgia", settingsLabel: "Georgia", typographyValue: "georgia", typographyLabel: "Georgia Style" },
-    { type: "option", settingsValue: "maestro", settingsLabel: "Maestro", typographyValue: "maestro", typographyLabel: "Maestro Style" },
-    { type: "divider", settingsLabel: "── CV Themes ──", typographyLabel: "──────── CV Themes ────────" },
-    { type: "option", settingsValue: "elegant", settingsLabel: "Elegant", typographyValue: "elegant", typographyLabel: "Surfer Style" },
-    { type: "option", settingsValue: "macchiato", settingsLabel: "Macchiato", typographyValue: "macchiato", typographyLabel: "Macchiato Style" }
-];
-function normalizeSharedStylelookValue(value, fallbackValue) {
-    return value || fallbackValue;
-}
-window.populateStylelookSelect = function(selectElement, mode) {
-    if (!selectElement || !window.localsiteStylelookMenu) {
-        return;
-    }
-
-    const isTypography = mode == "typography";
-    const selectedValue = isTypography
-        ? normalizeSharedStylelookValue(selectElement.value, "")
-        : normalizeSharedStylelookValue(selectElement.value, "base");
-
-    selectElement.innerHTML = "";
-
-    window.localsiteStylelookMenu.forEach(function(item) {
-        const value = isTypography ? item.typographyValue : item.settingsValue;
-        const label = isTypography ? item.typographyLabel : item.settingsLabel;
-
-        if (item.type == "divider") {
-            if (!label) {
-                return;
-            }
-            const option = document.createElement("option");
-            option.disabled = true;
-            option.textContent = label;
-            selectElement.appendChild(option);
-            return;
-        }
-
-        if (value === null || label === null) {
-            return;
-        }
-
-        const option = document.createElement("option");
-        option.value = value;
-        option.textContent = label;
-        selectElement.appendChild(option);
-    });
-
-    selectElement.value = selectedValue;
-    if (selectElement.value !== selectedValue) {
-        const fallbackValue = isTypography ? "georgia" : "base";
-        selectElement.value = fallbackValue;
-    }
-};
+// The #stylelook menu's list and populateStylelookSelect() are in localsite.js, so pages without navigation.js can use them.
 
 /* Allows map to remove selected shapes when backing up. */
 document.addEventListener('hashChangeEvent', function (elem) {
